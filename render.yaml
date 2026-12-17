@@ -1,0 +1,13 @@
+# Render Blueprint: one free web service that serves the page and runs the game server.
+# It deploys the `release` branch, once CI has passed on it. Pushing to main deploys nothing.
+services:
+  - type: web
+    name: pitlane
+    runtime: node
+    plan: free
+    region: singapore
+    branch: release
+    autoDeployTrigger: checksPass
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm build
+    startCommand: node server/main.ts
+    healthCheckPath: /
