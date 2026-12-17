@@ -65,6 +65,10 @@ sfx:
 textures:
     {{ dev }} python3 tools/gen_textures.py static/textures
 
+# Redraw the home-screen icons in static/
+icons:
+    {{ dev }} python3 tools/gen_icons.py static
+
 # Rebuild the car, props and tracks with Baku (`ba` must be on PATH)
 models:
     ba --session pitlane script --root . --module_paths tools/baku --params '{"root": "{{ justfile_directory() }}"}' tools/baku/build.js

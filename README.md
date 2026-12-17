@@ -114,6 +114,7 @@ just layout    # fails if anything in the menu, lobby or HUD moves by itself
 just shots     # screenshots of every track in e2e/out/
 just perf      # uncapped frame rates
 just models    # rebuild the car, props and tracks with Baku (`ba` on PATH)
+just icons     # redraw the home-screen icons in static/
 ```
 
 The recipes enter the flake's dev shell for you. The e2e scripts use the Chromium on your PATH, or the one
