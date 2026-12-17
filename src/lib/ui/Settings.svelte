@@ -23,6 +23,7 @@
 				max="1"
 				step="0.05"
 				value={settings.volume}
+				style:--fill={settings.volume}
 				oninput={(e) => app.setVolume(Number(e.currentTarget.value), false)}
 			/>
 		</label>
@@ -83,15 +84,17 @@
 		</dl>
 		<dl class="touch-help">
 			<dt>Drive</dt>
-			<dd>On-screen arrows, Gas and Brake</dd>
+			<dd>Left thumb steers, right thumb has Gas and Brake</dd>
 			<dt>Drift</dt>
-			<dd>Hold Brake while turning</dd>
+			<dd>Tap Brake while turning</dd>
+			<dt>Reverse</dt>
+			<dd>Hold Brake once you have stopped</dd>
 			<dt>Use powerup</dt>
-			<dd>Tap the item slot</dd>
-			<dt>Camera, respawn, pause</dt>
+			<dd>Tap it, above Gas</dd>
+			<dt>Pause, back on track</dt>
 			<dd>Buttons at the top of the screen</dd>
-			<dt>Full screen</dt>
-			<dd>Tap the full screen button, or the button below</dd>
+			<dt>Camera, full screen</dt>
+			<dd>In the pause menu</dd>
 		</dl>
 	</div>
 	<button
@@ -109,14 +112,14 @@
 	.group {
 		display: grid;
 		gap: 0.45rem;
+		padding: 0.55rem 0.8rem 0.7rem;
+		border-radius: 1rem;
+		background: var(--paper-low);
 	}
 
 	.label {
-		color: var(--muted);
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+		font-size: 1.05rem;
+		font-weight: 700;
 	}
 
 	.row {
@@ -135,16 +138,6 @@
 		width: 11.5rem;
 	}
 
-	input {
-		accent-color: var(--red);
-	}
-
-	input[type='checkbox'] {
-		flex: none;
-		width: 1.25rem;
-		height: 1.25rem;
-	}
-
 	input[type='range'] {
 		width: 11.5rem;
 	}
@@ -155,16 +148,15 @@
 		gap: 0.22rem 1rem;
 		margin: 0;
 		font-size: 0.88rem;
-		color: var(--soft);
 	}
 
 	dt {
-		color: var(--muted);
+		color: var(--soft);
 	}
 
 	dd {
 		margin: 0;
-		color: var(--ink);
+		font-weight: 600;
 	}
 
 	.touch-help {
@@ -186,6 +178,7 @@
 
 		.group {
 			gap: 0.35rem;
+			padding: 0.4rem 0.65rem 0.55rem;
 		}
 
 		.row,
@@ -199,6 +192,7 @@
 		}
 
 		.server input {
+			padding-block: 0.3rem;
 			font-size: 1rem;
 		}
 

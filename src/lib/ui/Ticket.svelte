@@ -34,54 +34,54 @@
 </button>
 
 <style>
-	/* The same size whatever it says. */
+	/* A ticket with a stub, the same size whatever it says. */
 	button {
+		--top: var(--gold);
+		--side: #d9a520;
 		display: grid;
 		align-content: center;
-		width: 6.4rem;
-		height: 2.6rem;
-		padding: 0;
+		width: 6.6rem;
+		height: 2.7rem;
+		padding: 0 0.55rem 3px;
 		overflow: hidden;
-		border-color: rgb(255 216 77 / 0.34);
+		border-radius: 0.6rem;
 		background:
-			linear-gradient(180deg, rgb(255 216 77 / 0.18), rgb(255 216 77 / 0.06)),
-			rgb(255 255 255 / 0.06);
-		line-height: 1.15;
+			repeating-linear-gradient(var(--ink) 0 3px, transparent 3px 6px) 0.4rem 0 / 2px 100% no-repeat,
+			repeating-linear-gradient(var(--ink) 0 3px, transparent 3px 6px) calc(100% - 0.4rem) 0 / 2px
+				100% no-repeat,
+			var(--top);
+		line-height: 1.1;
 		text-align: center;
 	}
 
 	button:hover {
-		background:
-			linear-gradient(180deg, rgb(255 216 77 / 0.26), rgb(255 216 77 / 0.1)),
-			rgb(255 255 255 / 0.08);
+		--top: #ffe583;
+		--side: #e0b23a;
 	}
 
 	strong {
-		font-size: 1.22rem;
+		font-size: 1.25rem;
 		font-weight: 700;
 		letter-spacing: 0.04em;
-		line-height: 1.15;
-		color: var(--gold);
+		line-height: 1.1;
 	}
 
 	span {
-		font-size: 0.72rem;
-		line-height: 1.15;
-		color: var(--soft);
+		font-size: 0.75rem;
 	}
 
 	@media (hover: none) and (pointer: coarse) {
 		button {
-			width: 5.4rem;
-			height: 2.45rem;
+			width: 5.8rem;
+			height: 2.3rem;
 		}
 
 		strong {
-			font-size: 1.06rem;
+			font-size: 1.05rem;
 		}
 
 		span {
-			font-size: 0.64rem;
+			font-size: 0.68rem;
 		}
 	}
 </style>

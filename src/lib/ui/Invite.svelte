@@ -31,8 +31,13 @@
 			gap: 0.55rem;
 		}
 
-		form :global(button) {
+		form > button {
 			min-height: 2.35rem;
+			padding-block: 0.25rem 0.45rem;
+		}
+
+		form > .primary {
+			font-size: 1.05rem;
 		}
 	}
 </style>

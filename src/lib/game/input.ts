@@ -1,12 +1,12 @@
-// Keyboard and gamepad. Driving is polled each frame; everything else arrives as an action.
+// Keyboard, gamepad and touch screen. Driving is polled each frame; everything else arrives as an action.
 // Keys are by position (KeyboardEvent.code), so WASD works on any layout.
 
 import { clamp } from '#lib/sim/math.ts';
 import type { PlayerInput } from '#lib/sim/race.ts';
 
 export type Action = 'camera' | 'respawn' | 'pause' | 'timing' | 'item' | 'mute' | 'fullscreen';
-/** Driving controls held on the touch screen. */
-export type TouchControl = 'left' | 'right' | 'throttle' | 'brake';
+/** The pedals on the touch screen. Steering there is analogue: see `steerTouch`. */
+export type TouchPedal = 'throttle' | 'brake';
 
 const DRIVE: Record<string, 'left' | 'right' | 'throttle' | 'brake'> = {
 	KeyW: 'throttle',
@@ -44,12 +44,7 @@ const deadzone = (v: number): number =>
 export class Input {
 	private readonly held = new Set<string>();
 	private readonly padHeld = new Set<number>();
-	private readonly touch: Record<TouchControl, boolean> = {
-		left: false,
-		right: false,
-		throttle: false,
-		brake: false
-	};
+	private readonly touch = { steer: 0, throttle: false, brake: false };
 	private readonly onAction: (action: Action) => void;
 	/** Whether the keys drive a car right now, rather than the menu. */
 	private readonly racing: () => boolean;
@@ -69,15 +64,22 @@ export class Input {
 			},
 			{ signal }
 		);
+		document.addEventListener('visibilitychange', () => this.clearTouch(), { signal });
 	}
 
-	/** A driving button on the touch screen went down or up. */
-	setTouch(control: TouchControl, on: boolean): void {
-		this.touch[control] = on;
+	/** A pedal on the touch screen went down or up. */
+	pressTouch(pedal: TouchPedal, on: boolean): void {
+		this.touch[pedal] = on;
+	}
+
+	/** The stick on the touch screen: -1 is full right, 1 full left, as in the sim. */
+	steerTouch(steer: number): void {
+		this.touch.steer = clamp(steer, -1, 1);
 	}
 
 	clearTouch(): void {
-		this.touch.left = this.touch.right = this.touch.throttle = this.touch.brake = false;
+		this.touch.steer = 0;
+		this.touch.throttle = this.touch.brake = false;
 	}
 
 	private down(e: KeyboardEvent): void {
@@ -103,10 +105,9 @@ export class Input {
 		return 0;
 	}
 
-	/** Read the keys, touch buttons and the first gamepad into `out`. */
+	/** Read the keys, touch controls and the first gamepad into `out`. */
 	poll(out: PlayerInput): void {
-		let steer =
-			this.on('left') - this.on('right') + Number(this.touch.left) - Number(this.touch.right);
+		let steer = this.on('left') - this.on('right') + this.touch.steer;
 		let throttle = Math.max(this.on('throttle'), Number(this.touch.throttle));
 		let brake = Math.max(this.on('brake'), Number(this.touch.brake));
 		for (const pad of navigator.getGamepads?.() ?? []) {

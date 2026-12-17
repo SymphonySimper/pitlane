@@ -22,7 +22,6 @@ export const emptyHud = () => ({
 	laps: 1,
 	finished: false,
 	current: 0,
-	last: -1,
 	best: -1,
 	speed: 0,
 	gear: 'N',
@@ -31,7 +30,9 @@ export const emptyHud = () => ({
 	spectating: '',
 	/** The powerup in hand (Item.NONE for none), and whether this race has powerups to use. */
 	item: Item.NONE as Item,
-	items: false
+	items: false,
+	/** Bumped on every read, so views that track live sim state know to redraw. */
+	seq: 0
 });
 
 /** Update `h` in place, so only what changed is drawn again. `car` is the one being followed. */
@@ -43,7 +44,6 @@ export function readHud(h: ReturnType<typeof emptyHud>, race: Race, car: Car): v
 	h.lap = Math.min(t.laps + 1, race.laps);
 	h.finished = t.finish >= 0;
 	h.current = running ? race.clock - t.lapStart : Math.max(t.finish, 0);
-	h.last = t.laps > 0 ? t.last : -1;
 	h.best = Number.isFinite(t.best) ? t.best : -1;
 	h.speed = Math.round(car.speed() * 3.6);
 	h.gear = car.locked && car.speed() < 1 ? 'N' : car.forwardSpeed() < -0.5 ? 'R' : String(car.gear);
@@ -52,6 +52,7 @@ export function readHud(h: ReturnType<typeof emptyHud>, race: Race, car: Car): v
 	h.spectating = race.player ? '' : car.name;
 	h.item = car.item;
 	h.items = race.items !== null && race.player !== null;
+	h.seq++;
 }
 
 export function towerRows(race: Race, followed: Car): TowerRow[] {

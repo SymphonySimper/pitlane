@@ -1,12 +1,16 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
 	import { saveSettings, settings } from '#lib/settings.svelte.ts';
-	import { MAX_CARS, TRACK_IDS, TRACK_NAMES, teamColor, type TrackId } from '#lib/sim/config.ts';
+	import { MAX_CARS, TRACK_IDS, TRACK_NAMES, type TrackId } from '#lib/sim/config.ts';
 	import DriverFields from './DriverFields.svelte';
+	import Face from './Face.svelte';
 	import Friends from './Friends.svelte';
 	import Invite from './Invite.svelte';
+	import Plane from './Plane.svelte';
 	import Settings from './Settings.svelte';
 	import Ticket from './Ticket.svelte';
+	import TitlePlate from './TitlePlate.svelte';
+	import TrackScene from './TrackScene.svelte';
 
 	// Once connected, only the leader picks the race.
 	const canPick = $derived(!app.online || app.isLeader);
@@ -14,13 +18,6 @@
 	let dialog = $state<'settings' | 'friends' | null>(null);
 	/** The button that opened it, to give the focus back to. */
 	let opener: HTMLElement | null = null;
-
-	const TRACK_HINTS: Record<TrackId, string> = {
-		meadow: 'Rolling hills',
-		desert: 'Red canyon',
-		snow: 'Pine forest',
-		tropic: 'Palm island'
-	};
 
 	/** The one line of text that changes. It has its own reserved space, so nothing below it ever moves. */
 	const status = $derived.by(() => {
@@ -90,13 +87,15 @@
 {/snippet}
 
 <!-- Nothing here may move or resize when something changes: every part has a fixed size in every state. -->
-<main bind:this={panel}>
+<main class="paper" bind:this={panel}>
 	<header>
-		<div class="brand">
-			<span class="flag" aria-hidden="true"></span>
-			<h1>Pitlane</h1>
-		</div>
-		{#if app.online}<Ticket />{/if}
+		<TitlePlate>
+			<div class="brand">
+				<span class="plane"><Plane /></span>
+				<h1 class="outlined">Pitlane</h1>
+			</div>
+			{#if app.online}<Ticket />{/if}
+		</TitlePlate>
 		{#if app.notice}
 			<p class="notice" role="alert">{app.notice}</p>
 		{:else}
@@ -114,12 +113,13 @@
 				{#each { length: MAX_CARS }, k}
 					{@const p = app.players[k]}
 					{#if p}
-						<li class="taken" class:me={p.id === app.me} style:--main={teamColor(p.team)}>
+						<li class="taken" class:me={p.id === app.me}>
+							<Face team={p.team} />
 							<span>{p.name}</span>
 							<b class:on={p.id === app.leader} aria-hidden="true" title="Leads the lobby">★</b>
 						</li>
 					{:else}
-						<li aria-hidden="true"></li>
+						<li aria-hidden="true"><i></i></li>
 					{/if}
 				{/each}
 			</ul>
@@ -137,9 +137,8 @@
 						aria-checked={settings.track === id}
 						onclick={() => pickTrack(id)}
 					>
-						<span class="scene" aria-hidden="true"></span>
-						<span class="name">{TRACK_NAMES[id]}</span>
-						<span class="tag" aria-hidden="true">{TRACK_HINTS[id]}</span>
+						<TrackScene {id} />
+						<span class="name outlined">{TRACK_NAMES[id]}</span>
 						<span class="check" aria-hidden="true">✓</span>
 					</button>
 				{/each}
@@ -212,63 +211,53 @@
 	main {
 		position: fixed;
 		inset: 1rem auto auto 1rem;
-		width: min(25rem, calc(100vw - 2rem));
+		width: min(25.5rem, calc(100vw - 2rem));
 		height: fit-content;
-		max-height: calc(100vh - 2rem);
-		max-height: calc(100dvh - 2rem);
+		/* Less the side of the card, which hangs below it. */
+		max-height: calc(100vh - 2.2rem);
+		max-height: calc(100dvh - 2.2rem);
 		overflow-y: auto;
 		/* Space for the scrollbar is always there, so it can't push anything when it appears. */
 		scrollbar-gutter: stable both-edges;
 		scrollbar-width: thin;
 		display: grid;
-		gap: 0.55rem;
-		padding: 0.85rem 0.95rem 0.9rem;
-		border-radius: 1.5rem;
-		border: 1px solid var(--panel-edge);
-		background: linear-gradient(180deg, rgb(31 39 63 / 0.92), rgb(13 18 31 / 0.92)), var(--panel);
-		box-shadow: var(--panel-shadow);
+		gap: 0.45rem;
+		padding: 0.55rem 0.55rem 0.6rem;
 	}
 
 	.brand {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-	}
-
-	.flag {
-		flex: none;
-		width: 2.35rem;
-		height: 2.35rem;
-		border-radius: 0.72rem;
-		border: 1px solid rgb(255 255 255 / 0.35);
-		background: repeating-conic-gradient(#f8fafc 0 25%, #1a2133 0 50%) 0 0 / 0.78rem 0.78rem;
-		box-shadow:
-			0 3px 10px rgb(0 0 0 / 0.28),
-			inset 0 0 0 2px rgb(255 216 77 / 0.8);
+		position: relative;
+		width: fit-content;
+		padding: 0.2rem 0 0.75rem 0.8rem;
 	}
 
 	h1 {
-		font-size: 2.75rem;
+		--edge: 7px;
+		font-size: 2.9rem;
 		font-weight: 700;
-		line-height: 0.95;
-		letter-spacing: -0.015em;
-		text-shadow: 0 2px 0 rgb(0 0 0 / 0.25);
+		line-height: 1;
+	}
+
+	/* Taking off from the end of the name. */
+	.plane {
+		position: absolute;
+		top: 0.35rem;
+		left: calc(100% + 0.9rem);
+		width: 1.7rem;
+		rotate: 62deg;
 	}
 
 	/* The ticket hangs in the corner, outside the flow: the header is the same with or without it. */
-	header {
-		position: relative;
-	}
-
-	header > :global(button) {
+	header :global(button) {
 		position: absolute;
-		top: 0;
-		right: 0;
+		top: 0.55rem;
+		right: 0.55rem;
 	}
 
 	header p {
 		height: 2lh;
-		margin-top: 0.25rem;
+		margin-top: 0.35rem;
+		padding-inline: 0.15rem;
 		overflow: hidden;
 		color: var(--soft);
 		font-size: 0.88rem;
@@ -276,7 +265,8 @@
 	}
 
 	header .notice {
-		color: #ffcf8a;
+		color: #b01f2c;
+		font-weight: 600;
 	}
 
 	section {
@@ -321,123 +311,43 @@
 		display: grid;
 		align-content: end;
 		justify-items: start;
-		min-height: 3rem;
-		padding: 0.38rem 0.65rem;
+		height: 3rem;
+		padding: 0.2rem 0.5rem 0.3rem;
 		overflow: hidden;
-		border: 1px solid rgb(255 255 255 / 0.3);
-		border-radius: 0.9rem;
-		background: none;
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.45),
-			0 3px 10px rgb(0 0 0 / 0.18);
-		font-weight: 700;
-		line-height: 1.12;
-		color: #101624;
+		background: var(--sky);
+		box-shadow: 0 2px 0 var(--ink);
+		line-height: 1.15;
 		text-align: left;
-		isolation: isolate;
 	}
 
 	.tracks button:hover {
-		background: none;
-	}
-
-	.tracks button:hover .scene {
-		filter: brightness(1.06) saturate(1.04);
+		filter: brightness(1.06);
 	}
 
 	.tracks button[aria-checked='true'] {
 		box-shadow:
-			0 0 0 2px #121724,
-			0 0 0 5px #fff,
-			0 8px 18px rgb(0 0 0 / 0.26);
-	}
-
-	.scene {
-		position: absolute;
-		inset: 0;
-		z-index: 0;
-		pointer-events: none;
-		transition: filter 140ms;
-	}
-
-	.scene::before {
-		content: '';
-		position: absolute;
-		top: 16%;
-		right: 14%;
-		width: 18%;
-		aspect-ratio: 1;
-		border-radius: 50%;
-		background: rgb(255 250 214 / 0.85);
-	}
-
-	.scene::after {
-		content: '';
-		position: absolute;
-		inset: auto 0 0 0;
-		height: 46%;
-		background: linear-gradient(transparent, rgb(0 0 0 / 0.14));
-	}
-
-	.meadow .scene {
-		background:
-			radial-gradient(ellipse 95% 52% at 22% 55%, #7dc460 0 60%, transparent 61%),
-			radial-gradient(ellipse 85% 48% at 82% 57%, #67ac4c 0 60%, transparent 61%),
-			linear-gradient(#9bd4f4 0 45%, #c5e8f7 45% 52%, #6db14f 52% 100%);
-	}
-
-	.desert .scene {
-		background:
-			radial-gradient(ellipse 85% 46% at 76% 56%, #d68245 0 60%, transparent 61%),
-			radial-gradient(ellipse 78% 42% at 18% 58%, #e6a15c 0 60%, transparent 61%),
-			linear-gradient(#f6dcb4 0 46%, #f1c68e 46% 54%, #d9884e 54% 100%);
-	}
-
-	.snow .scene {
-		background:
-			radial-gradient(ellipse 85% 48% at 28% 56%, #ffffff 0 60%, transparent 61%),
-			radial-gradient(ellipse 80% 44% at 80% 58%, #dbe9fa 0 60%, transparent 61%),
-			linear-gradient(#a9c8ea 0 46%, #cfe2f8 46% 54%, #f4f8ff 54% 100%);
-	}
-
-	.tropic .scene {
-		background:
-			radial-gradient(ellipse 80% 42% at 78% 60%, #f7e7b8 0 60%, transparent 61%),
-			linear-gradient(#8fe0ef 0 38%, #38b7c9 38% 58%, #2fa9bd 58% 64%, #f2dfae 64% 100%);
-	}
-
-	.name,
-	.tag {
-		position: relative;
-		z-index: 1;
+			0 0 0 3px var(--gold),
+			0 0 0 5px var(--ink);
 	}
 
 	.name {
-		font-size: 0.92rem;
-	}
-
-	.tag {
-		font-size: 0.62rem;
-		font-weight: 600;
-		letter-spacing: 0.04em;
-		line-height: 1.2;
-		text-transform: uppercase;
-		opacity: 0.72;
+		position: relative;
+		font-size: 1rem;
+		font-weight: 700;
 	}
 
 	.check {
 		position: absolute;
-		top: 0.35rem;
-		right: 0.35rem;
-		z-index: 2;
+		top: 0.2rem;
+		right: 0.2rem;
 		display: grid;
 		place-items: center;
-		width: 1.1rem;
-		height: 1.1rem;
+		width: 1.25rem;
+		height: 1.25rem;
+		border: 2px solid var(--ink);
 		border-radius: 50%;
-		background: #121724;
-		color: var(--gold);
-		font-size: 0.68rem;
+		background: var(--gold);
+		font-size: 0.7rem;
 		font-weight: 700;
 		line-height: 1;
 		opacity: 0;
@@ -456,42 +366,42 @@
 
 	.stepper {
 		display: grid;
-		grid-template-columns: auto 1fr auto;
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0.16rem;
-		padding: 0.22rem 0.3rem 0.28rem;
-		border: 1px solid rgb(255 255 255 / 0.07);
+		padding: 0.25rem 0.35rem 0.4rem;
 		border-radius: 0.85rem;
-		background: rgb(0 0 0 / 0.14);
+		background: var(--paper-low);
 	}
 
 	.stepper label {
 		grid-column: 1 / -1;
-		padding-left: 0.25rem;
-		color: var(--muted);
-		font-size: 0.66rem;
+		color: var(--soft);
+		font-size: 0.8rem;
 		font-weight: 600;
-		letter-spacing: 0.06em;
 		line-height: 1.1;
-		text-transform: uppercase;
+		text-align: center;
 	}
 
 	.stepper button {
-		width: 2rem;
-		padding: 0.28rem 0;
+		width: 2.1rem;
+		height: 1.85rem;
+		padding: 0 0 3px;
 		border-radius: 0.6rem;
-		font-size: 1rem;
-		font-weight: 600;
-		line-height: 1.1;
+		font-size: 1.1rem;
+		font-weight: 700;
+		line-height: 1;
 	}
 
 	.stepper input {
-		padding: 0.28rem 0.15rem;
+		padding: 0.15rem;
+		border-color: transparent;
 		border-radius: 0.55rem;
-		background: transparent;
+		background: none;
 		box-shadow: none;
-		font-size: 0.98rem;
-		font-weight: 600;
+		font-size: 1.15rem;
+		font-weight: 700;
+		line-height: 1.2;
 		text-align: center;
 		appearance: textfield;
 	}
@@ -507,38 +417,47 @@
 		gap: 0.5rem;
 		width: 100%;
 		height: 2.25rem;
-		padding: 0 0.7rem;
-		font-weight: 600;
+		padding: 0 0.7rem 2px;
 	}
 
 	.switch {
 		position: relative;
 		flex: none;
-		width: 2.35rem;
-		height: 1.25rem;
+		width: 2.5rem;
+		height: 1.35rem;
 		margin-left: auto;
+		border: 2px solid var(--ink);
 		border-radius: 999px;
-		background:
-			radial-gradient(circle at 22% 50%, #fff 0 0.36rem, transparent 0.38rem),
-			rgb(255 255 255 / 0.13);
-		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.32);
+		background: #b9c3d6;
+		transition: background 120ms;
+	}
+
+	.switch::after {
+		content: '';
+		position: absolute;
+		top: -2px;
+		left: -2px;
+		width: 1.35rem;
+		height: 1.35rem;
+		border: 2px solid var(--ink);
+		border-radius: 50%;
+		background: #fff;
+		box-shadow: inset -1px -2px 0 #c3cfe2;
+		transition: translate 120ms;
 	}
 
 	.powerups[aria-checked='true'] .switch {
-		background:
-			radial-gradient(circle at 78% 50%, #fff 0 0.36rem, transparent 0.38rem),
-			linear-gradient(90deg, #e2a91e, var(--gold));
+		background: var(--green);
+	}
+
+	.powerups[aria-checked='true'] .switch::after {
+		translate: 1.15rem;
 	}
 
 	.powerups b {
 		width: 2rem;
-		color: var(--soft);
-		font-size: 0.9rem;
+		font-size: 0.95rem;
 		text-align: right;
-	}
-
-	.powerups[aria-checked='true'] b {
-		color: var(--gold);
 	}
 
 	.go {
@@ -552,8 +471,8 @@
 		align-items: center;
 		justify-content: center;
 		gap: 0.35rem;
-		min-height: 2.55rem;
-		padding: 0.5rem 1rem;
+		height: 2.55rem;
+		padding: 0 0.6rem 3px;
 		white-space: nowrap;
 	}
 
@@ -584,18 +503,16 @@
 	}
 
 	.friends {
-		border-color: rgb(255 255 255 / 0.24);
-		background: linear-gradient(180deg, #4b8ffb, #2869e0);
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.34),
-			0 3px 0 #194aa6,
-			0 8px 18px rgb(47 124 246 / 0.22);
+		--top: #3b7df0;
+		--side: #1c50b4;
+		color: #fff;
 		font-size: 1.14rem;
-		font-weight: 600;
+		font-weight: 700;
 	}
 
 	.friends:hover {
-		filter: brightness(1.08);
+		--top: #4b8bfa;
+		--side: #215ac6;
 	}
 
 	.settings-button {
@@ -603,20 +520,9 @@
 		align-items: center;
 		justify-content: center;
 		gap: 0.45rem;
-		min-height: 2.25rem;
-		padding: 0.45rem 1rem;
-		color: var(--soft);
+		height: 2.25rem;
+		padding: 0 1rem 2px;
 		font-size: 0.94rem;
-	}
-
-	.settings-button .icon {
-		width: 1rem;
-		height: 1rem;
-		opacity: 0.82;
-	}
-
-	.settings-button:hover {
-		color: var(--ink);
 	}
 
 	.roster {
@@ -625,25 +531,37 @@
 		grid-template: repeat(6, 1fr) / repeat(2, minmax(0, 1fr));
 		grid-auto-flow: column;
 		gap: 0 0.7rem;
+		padding: 0.25rem 0.6rem;
+		border-radius: 0.85rem;
+		background: var(--paper-low);
 	}
 
 	.roster li {
 		display: flex;
-		gap: 0.45rem;
+		gap: 0.4rem;
 		align-items: center;
 		min-width: 0;
+		min-height: 0;
 		font-size: 0.92rem;
 		line-height: 1;
 	}
 
-	.roster li::before {
-		content: '';
+	.roster :global(svg),
+	.roster i {
 		flex: none;
-		width: 0.72rem;
-		height: 0.72rem;
+		width: 1rem;
+		height: 1.08rem;
+	}
+
+	/* An empty place on the grid. */
+	.roster i::before {
+		content: '';
+		display: block;
+		width: 0.76rem;
+		height: 0.76rem;
+		margin: 0.2rem 0.12rem;
+		border: 2px solid #d6c294;
 		border-radius: 50%;
-		background: var(--main, rgb(255 255 255 / 0.1));
-		box-shadow: 0 0 0 1px rgb(255 255 255 / 0.18);
 	}
 
 	.roster span {
@@ -653,14 +571,15 @@
 		white-space: nowrap;
 	}
 
-	.roster .me,
-	.roster b {
-		color: var(--gold);
+	.roster .me span {
+		color: #c01c29;
+		font-weight: 700;
 	}
 
 	.roster b {
+		color: #a86c00;
 		opacity: 0;
-		font-size: 0.78rem;
+		font-size: 0.85rem;
 		transition: opacity 120ms;
 	}
 
@@ -668,10 +587,54 @@
 		opacity: 1;
 	}
 
+	/* A tall window has room for bigger pictures. */
+	@media (min-height: 46rem) {
+		main {
+			gap: 0.75rem;
+			padding-block: 0.8rem 0.95rem;
+		}
+
+		.brand {
+			padding: 0.65rem 0 1.6rem 0.9rem;
+		}
+
+		h1 {
+			--edge: 8px;
+			font-size: 3.5rem;
+		}
+
+		.plane {
+			top: 0.7rem;
+			width: 2.1rem;
+		}
+
+		.who {
+			height: 8.4rem;
+			gap: 0.6rem;
+		}
+
+		.tracks button {
+			height: 4.5rem;
+			padding-bottom: 0.4rem;
+		}
+
+		.name {
+			font-size: 1.1rem;
+		}
+
+		.powerups {
+			height: 2.4rem;
+		}
+
+		.go button {
+			height: 3.1rem;
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
-		.scene,
 		.check,
 		.switch,
+		.switch::after,
 		.roster b {
 			transition: none;
 		}
@@ -680,14 +643,14 @@
 	/* Phones and tablets in landscape: two compact columns, with room for every control. */
 	@media (hover: none) and (pointer: coarse) {
 		main {
-			inset: calc(0.45rem + env(safe-area-inset-top)) calc(0.45rem + env(safe-area-inset-right))
-				auto calc(0.45rem + env(safe-area-inset-left));
+			inset: calc(0.4rem + env(safe-area-inset-top)) calc(0.45rem + env(safe-area-inset-right)) auto
+				calc(0.45rem + env(safe-area-inset-left));
 			width: min(
 				38rem,
 				calc(100vw - 0.9rem - env(safe-area-inset-left) - env(safe-area-inset-right))
 			);
-			max-height: calc(100vh - 0.9rem);
-			max-height: calc(100dvh - 0.9rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+			max-height: calc(100vh - 1.05rem);
+			max-height: calc(100dvh - 1.05rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 			grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
 			grid-template-areas:
 				'head head'
@@ -697,9 +660,8 @@
 			grid-template-rows: auto auto auto auto;
 			align-items: start;
 			column-gap: 0.7rem;
-			row-gap: 0.45rem;
-			padding: 0.68rem 0.75rem 0.72rem;
-			border-radius: 1.2rem;
+			row-gap: 0.35rem;
+			padding: 0.4rem 0.4rem 0.45rem;
 		}
 
 		header {
@@ -707,33 +669,35 @@
 		}
 
 		.brand {
-			gap: 0.5rem;
-		}
-
-		.flag {
-			width: 2rem;
-			height: 2rem;
-			border-radius: 0.6rem;
-			background-size: 0.66rem 0.66rem;
+			padding: 0.1rem 0 0.4rem 0.7rem;
 		}
 
 		h1 {
-			font-size: 2.15rem;
+			--edge: 5.5px;
+			font-size: 2.1rem;
+		}
+
+		.plane {
+			top: 0.3rem;
+			width: 1.25rem;
+		}
+
+		header :global(button) {
+			top: 0.1rem;
+			right: 0.25rem;
 		}
 
 		header p {
-			max-width: calc(100% - 7rem);
-			margin-top: 0.12rem;
+			margin-top: 0.2rem;
 			font-size: 0.8rem;
-			line-height: 1.25;
+			line-height: 1.15;
 		}
 
 		.who {
 			position: relative;
 			grid-area: who;
-			height: 6.9rem;
-			align-content: center;
-			gap: 0.32rem;
+			height: 6.8rem;
+			gap: 0.35rem;
 		}
 
 		.stack {
@@ -755,88 +719,60 @@
 		}
 
 		.tracks {
-			gap: 0.42rem;
+			gap: 0.45rem;
 		}
 
 		.tracks button {
-			min-height: 2.95rem;
-			padding: 0.34rem 0.48rem;
+			height: 2.85rem;
+			padding: 0.2rem 0.4rem;
 			border-radius: 0.75rem;
 		}
 
 		.name {
-			font-size: 0.82rem;
-		}
-
-		.tag {
-			display: none;
+			--edge: 3.5px;
+			font-size: 0.86rem;
 		}
 
 		.check {
-			top: 0.25rem;
-			right: 0.25rem;
-			width: 0.95rem;
-			height: 0.95rem;
-			font-size: 0.58rem;
+			top: 0.15rem;
+			right: 0.15rem;
+			width: 1.1rem;
+			height: 1.1rem;
+			font-size: 0.6rem;
 		}
 
 		.steppers {
-			gap: 0.42rem;
+			gap: 0.45rem;
 		}
 
 		.stepper {
-			padding: 0.2rem 0.24rem 0.26rem;
-			border-radius: 0.72rem;
+			padding: 0.15rem 0.3rem 0.35rem;
+			border-radius: 0.75rem;
 		}
 
 		.stepper label {
-			font-size: 0.66rem;
-			line-height: 1.1;
-		}
-
-		.stepper button {
-			width: 1.85rem;
-			padding: 0.22rem 0;
-			font-size: 0.98rem;
+			font-size: 0.74rem;
 		}
 
 		.stepper input {
-			padding: 0.22rem 0.1rem;
-			font-size: 0.95rem;
+			font-size: 1rem;
 		}
 
 		.powerups {
-			height: 2.1rem;
+			height: 2.15rem;
 			font-size: 0.88rem;
-		}
-
-		.switch {
-			width: 2.1rem;
-			height: 1.12rem;
-			background:
-				radial-gradient(circle at 22% 50%, #fff 0 0.32rem, transparent 0.34rem),
-				rgb(255 255 255 / 0.13);
-		}
-
-		.powerups[aria-checked='true'] .switch {
-			background:
-				radial-gradient(circle at 78% 50%, #fff 0 0.32rem, transparent 0.34rem),
-				linear-gradient(90deg, #e2a91e, var(--gold));
 		}
 
 		.go button {
-			min-height: 2.45rem;
-			padding: 0.36rem 0.3rem;
-			gap: 0.25rem;
+			height: 2.5rem;
+			padding-inline: 0.2rem;
+			gap: 0.2rem;
 			font-size: 0.88rem;
 		}
 
-		.go .primary {
-			font-size: 0.95rem;
-		}
-
+		.go .primary,
 		.go .friends {
-			font-size: 0.92rem;
+			font-size: 0.94rem;
 		}
 
 		.go .icon {
@@ -845,14 +781,8 @@
 		}
 
 		.settings-button {
-			min-height: 2.15rem;
-			padding: 0.3rem 0.5rem;
-			font-size: 0.82rem;
-		}
-
-		.settings-button .icon {
-			width: 0.88rem;
-			height: 0.88rem;
+			height: 2.15rem;
+			font-size: 0.84rem;
 		}
 
 		.roster {
@@ -861,17 +791,8 @@
 		}
 
 		.roster li {
-			font-size: 0.76rem;
+			font-size: 0.8rem;
 			gap: 0.3rem;
-		}
-
-		.roster li::before {
-			width: 0.56rem;
-			height: 0.56rem;
-		}
-
-		.roster b {
-			font-size: 0.66rem;
 		}
 
 		.picking {

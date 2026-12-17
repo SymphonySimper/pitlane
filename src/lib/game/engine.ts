@@ -15,7 +15,7 @@ import { loadCircuit, loadGLB } from './assets.ts';
 import { GameAudio, type OneShot } from './audio.ts';
 import { ChaseCamera, View } from './camera.ts';
 import { CarsView } from './carView.ts';
-import { Input, type Action, type TouchControl } from './input.ts';
+import { Input, type Action, type TouchPedal } from './input.ts';
 import { ItemsView } from './itemsView.ts';
 import { time } from './materials.ts';
 import { Particles } from './particles.ts';
@@ -330,15 +330,22 @@ export class Engine {
 	}
 
 	private onAction(action: Action): void {
-		if (action === 'camera') this.chase.cycle();
-		else if (action === 'respawn') {
+		if (action === 'camera') {
+			this.chase.cycle();
+			if (this.frozen) this.chase.update(0); // from the pause menu: show the new view right away
+		} else if (action === 'respawn') {
 			if (!this.frozen && this.race?.respawnPlayer()) this.chase.snap();
 		} else this.hooks.action(action);
 	}
 
-	/** Hold or release a touch driving button. */
-	setTouch(control: TouchControl, on: boolean): void {
-		this.input.setTouch(control, on);
+	/** Hold or release a touch pedal. */
+	pressTouch(pedal: TouchPedal, on: boolean): void {
+		this.input.pressTouch(pedal, on);
+	}
+
+	/** Steer with the touch stick, from -1 (right) to 1 (left). */
+	steerTouch(steer: number): void {
+		this.input.steerTouch(steer);
 	}
 
 	clearTouch(): void {

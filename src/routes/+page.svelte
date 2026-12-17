@@ -5,6 +5,7 @@
 	import Menu from '#lib/ui/Menu.svelte';
 	import Hud from '#lib/ui/Hud.svelte';
 	import Pause from '#lib/ui/Pause.svelte';
+	import Plane from '#lib/ui/Plane.svelte';
 	import Results from '#lib/ui/Results.svelte';
 	import RotateGate from '#lib/ui/RotateGate.svelte';
 	import Stats from '#lib/ui/Stats.svelte';
@@ -42,7 +43,8 @@
 			class:cover={app.screen === 'race' || app.loading !== 'Loading'}
 			role="status"
 		>
-			<span>{app.loading}</span>
+			<div class="lap" aria-hidden="true"><i><Plane /></i></div>
+			<span class="outlined">{app.loading}</span>
 		</div>
 	{/if}
 
@@ -74,9 +76,8 @@
 		display: grid;
 		place-items: end center;
 		padding: 1.5rem;
-		color: var(--soft);
 		font-size: 0.95rem;
-		text-shadow: 0 2px 0 rgb(20 24 38 / 0.6);
+		font-weight: 600;
 		pointer-events: none;
 	}
 
@@ -84,21 +85,33 @@
 		place-content: center;
 		place-items: center;
 		gap: 0.9rem;
-		color: var(--ink);
-		font-size: 1.55rem;
-		font-weight: 600;
-		background: radial-gradient(circle at 50% 38%, rgb(46 59 98 / 0.55), transparent 55%), #101420;
+		font-size: 1.7rem;
+		font-weight: 700;
+		background: linear-gradient(#58aede, #c4e9f8);
 		pointer-events: auto;
 	}
 
-	.loading.cover::before {
-		content: '';
-		width: 3rem;
-		height: 3rem;
+	/* The plane flies laps of a round road. */
+	.lap {
+		display: none;
+		width: 5rem;
+		height: 5rem;
+		border: 0.7rem solid #f7f8fb;
 		border-radius: 50%;
-		border: 0.3rem solid rgb(255 255 255 / 0.13);
-		border-top-color: var(--gold);
-		animation: spin 0.85s linear infinite;
+		outline: 3px solid #1a2138;
+		background: radial-gradient(#79bd55 66%, #1a2138 67%);
+		animation: spin 1.6s linear infinite;
+	}
+
+	.cover .lap {
+		display: block;
+	}
+
+	.lap i {
+		display: block;
+		width: 1.7rem;
+		margin: -1.25rem auto 0;
+		rotate: 90deg;
 	}
 
 	.loading span::after {
@@ -112,8 +125,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.loading.cover::before {
-			animation-duration: 2.4s;
+		.lap {
+			animation: none;
 		}
 	}
 
@@ -124,12 +137,7 @@
 		}
 
 		.loading.cover {
-			font-size: 1.1rem;
-		}
-
-		.loading.cover::before {
-			width: 2.2rem;
-			height: 2.2rem;
+			font-size: 1.2rem;
 		}
 	}
 </style>

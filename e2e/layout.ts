@@ -14,14 +14,14 @@ const SIZES = [
 /** Where every box in the menu is. Elements that stay on screen must keep theirs. */
 const mark = (page: Page) =>
 	page.evaluate(() => {
-		const boxes = new Map<Element, string>();
+		const boxes = new Map<Element, number[]>();
 		const scroll = document.querySelector('main')?.scrollTop ?? 0;
 		for (const el of document.querySelectorAll('main, main *')) {
 			const r = el.getBoundingClientRect();
 			const y = el.matches('main') ? r.y : r.y + scroll;
 			// Inline text is as wide as what it says: only its place counts.
-			const size = getComputedStyle(el).display === 'inline' ? '' : `${r.width}x${r.height}`;
-			boxes.set(el, `${r.x},${y} ${size}`);
+			const size = getComputedStyle(el).display === 'inline' ? [] : [r.width, r.height];
+			boxes.set(el, [r.x, y, ...size]);
 		}
 		(globalThis as any).boxes = boxes;
 	});
@@ -30,13 +30,14 @@ const moved = (page: Page) =>
 	page.evaluate(() => {
 		const scroll = document.querySelector('main')?.scrollTop ?? 0;
 		const list: string[] = [];
-		for (const [el, was] of (globalThis as any).boxes as Map<Element, string>) {
+		for (const [el, was] of (globalThis as any).boxes as Map<Element, number[]>) {
 			if (!el.isConnected) continue;
 			const r = el.getBoundingClientRect();
 			const y = el.matches('main') ? r.y : r.y + scroll;
-			const size = getComputedStyle(el).display === 'inline' ? '' : `${r.width}x${r.height}`;
-			const now = `${r.x},${y} ${size}`;
-			if (now !== was)
+			const size = getComputedStyle(el).display === 'inline' ? [] : [r.width, r.height];
+			const now = [r.x, y, ...size];
+			// Layout works in 1/64 pixel. Less than that is rounding, as drawings have in a scrolled panel.
+			if (now.length !== was.length || now.some((v, k) => Math.abs(v - was[k]!) > 0.01))
 				list.push(
 					`${el.tagName}.${el.className} "${el.textContent?.trim().slice(0, 20)}" ${was} -> ${now}`
 				);

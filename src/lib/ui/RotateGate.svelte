@@ -3,6 +3,8 @@
 	import { app } from '#lib/app.svelte.ts';
 	import { upright } from '#lib/device.svelte.ts';
 	import { Phase } from '#lib/sim/race.ts';
+	import Plane from './Plane.svelte';
+	import TitlePlate from './TitlePlate.svelte';
 
 	// Turning the phone upright mid-race shouldn't let an offline race keep running behind the gate.
 	$effect(() => {
@@ -14,8 +16,10 @@
 </script>
 
 <div class="gate" role="dialog" aria-label="Turn your phone sideways" aria-modal="true">
-	<div class="card">
-		<div class="phone" aria-hidden="true"><i></i></div>
+	<div class="card paper">
+		<TitlePlate>
+			<div class="phone" aria-hidden="true"><Plane /></div>
+		</TitlePlate>
 		<h2>Turn your phone sideways</h2>
 		<p>Pitlane is made for landscape racing.</p>
 		{#if app.canFullscreen}
@@ -42,43 +46,36 @@
 			place-items: center;
 			padding: calc(1.5rem + env(safe-area-inset-top)) 1.5rem
 				calc(1.5rem + env(safe-area-inset-bottom));
-			background:
-				radial-gradient(circle at 50% 30%, rgb(44 56 92 / 0.55), transparent 55%), #101420;
+			background: linear-gradient(#58aede, #c4e9f8 62%, #8ccb63 62.1%, #79bd55);
 			text-align: center;
 		}
 	}
 
 	.card {
 		display: grid;
-		justify-items: center;
 		gap: 0.85rem;
 		width: min(20rem, 100%);
-		padding: 1.75rem 1.4rem 1.5rem;
-		border: 1px solid var(--panel-edge);
-		border-radius: 1.75rem;
-		background: linear-gradient(180deg, rgb(29 36 58 / 0.92), rgb(15 20 33 / 0.94));
-		box-shadow:
-			0 18px 50px rgb(0 0 0 / 0.4),
-			inset 0 1px 0 rgb(255 255 255 / 0.12);
+		padding: 0.8rem 0.8rem 1.1rem;
 	}
 
+	/* A toy phone with you on its screen, which is the right way up once it is turned. */
 	.phone {
+		position: relative;
 		display: grid;
-		place-items: center;
-		width: 4.6rem;
-		height: 4.6rem;
-		border-radius: 1.3rem;
-		background: rgb(255 255 255 / 0.07);
-		color: var(--gold);
+		align-items: center;
+		width: 3.4rem;
+		height: 5.8rem;
+		margin: 1.1rem auto 1.4rem;
+		padding: 0 0.7rem;
+		border: 4px solid #1a2138;
+		border-radius: 0.9rem;
+		background: linear-gradient(to left, #a5dcf5 0 45%, #8ccb63 45%);
+		box-shadow: 0 0 0 3px #fff;
+		animation: tip 2.4s ease-in-out infinite;
 	}
 
-	.phone i {
-		display: block;
-		width: 1.35rem;
-		height: 2.45rem;
-		border: 0.18rem solid currentColor;
-		border-radius: 0.4rem;
-		animation: tip 2.4s ease-in-out infinite;
+	.phone :global(svg) {
+		rotate: 90deg;
 	}
 
 	h2 {
@@ -93,7 +90,7 @@
 	}
 
 	.hint {
-		color: var(--gold);
+		color: var(--ink);
 		font-weight: 600;
 	}
 
@@ -115,7 +112,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.phone i {
+		.phone {
 			animation: none;
 			transform: rotate(-90deg);
 		}

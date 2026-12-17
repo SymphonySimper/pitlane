@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
-	import { teamColor } from '#lib/sim/config.ts';
 	import { formatTime, type ResultRow } from '#lib/sim/race.ts';
 	import Digits from './Digits.svelte';
 	import Dialog from './Dialog.svelte';
+	import Face from './Face.svelte';
 
 	const { results }: { results: ResultRow[] } = $props();
 
@@ -19,8 +19,8 @@
 		<tbody>
 			{#each results as r, k (k)}
 				<tr class:human={r.human}>
-					<td class="rank">{k + 1}</td>
-					<td><i style:background={teamColor(r.team)}></i></td>
+					<td class="rank"><b>{k + 1}</b></td>
+					<td class="face"><Face team={r.team} /></td>
 					<td class="name">{r.name}</td>
 					<td>
 						{#if r.status}{r.status}{:else}<Digits
@@ -56,12 +56,10 @@
 	}
 
 	th {
-		padding: 0 0.55rem 0.15rem;
-		font-size: 0.72rem;
+		padding: 0 0.55rem 0.1rem;
+		font-size: 0.85rem;
 		font-weight: 600;
-		letter-spacing: 0.07em;
-		text-transform: uppercase;
-		color: var(--muted);
+		color: var(--soft);
 	}
 
 	th,
@@ -70,46 +68,56 @@
 	}
 
 	td {
-		padding: 0.22rem 0.55rem;
-		background: rgb(255 255 255 / 0.035);
+		height: 1.85rem;
+		padding: 0 0.55rem;
+		background: var(--paper-low);
 		line-height: 1.35;
 	}
 
-	tr:nth-child(even) td {
-		background: rgb(255 255 255 / 0.06);
-	}
-
 	tr td:first-child {
-		border-radius: 0.5rem 0 0 0.5rem;
+		border-radius: 0.6rem 0 0 0.6rem;
 	}
 
 	tr td:last-child {
-		border-radius: 0 0.5rem 0.5rem 0;
+		border-radius: 0 0.6rem 0.6rem 0;
 	}
 
-	.rank {
-		color: var(--soft);
-		font-weight: 600;
+	td.rank {
+		padding: 0 0 0 0.35rem;
 	}
 
-	tr:nth-child(1) .rank {
-		color: var(--gold);
+	/* The first three have a medal. */
+	.rank b {
+		display: grid;
+		place-items: center;
+		width: 1.5rem;
+		height: 1.5rem;
+		border: 2px solid transparent;
+		border-radius: 50%;
+		font-size: 0.92em;
+		font-weight: 700;
+		line-height: 1;
 	}
 
-	tr:nth-child(2) .rank {
-		color: #d9e0f0;
+	tr:nth-child(-n + 3) .rank b {
+		border-color: var(--ink);
+		background: var(--gold);
 	}
 
-	tr:nth-child(3) .rank {
-		color: #e8ac78;
+	tr:nth-child(2) .rank b {
+		background: #d5deec;
+	}
+
+	tr:nth-child(3) .rank b {
+		background: #eda765;
 	}
 
 	th:nth-child(1) {
-		width: 2.3rem;
+		width: 2.2rem;
 	}
 
 	th:nth-child(2) {
-		width: 1.5rem;
+		width: 1.8rem;
 	}
 
 	th:nth-child(4),
@@ -125,22 +133,22 @@
 		white-space: nowrap;
 	}
 
-	td i {
-		display: block;
-		width: 0.45rem;
-		height: 1.05rem;
-		border-radius: 0.2rem;
-		box-shadow: 0 0 0 1px rgb(255 255 255 / 0.15);
+	td.face {
+		padding: 0 0 0 0.3rem;
+		font-size: 0.98rem;
+	}
+
+	.human td {
+		background: #ffe594;
 	}
 
 	.human td.name {
-		color: var(--gold);
-		font-weight: 600;
+		font-weight: 700;
 	}
 
-	.fastest {
-		color: #d79bff;
-		font-weight: 600;
+	td.fastest {
+		color: #6f27c4;
+		font-weight: 700;
 	}
 
 	.buttons {
@@ -161,25 +169,36 @@
 		table {
 			width: min(33rem, calc(100vw - 3.6rem));
 			border-spacing: 0 0.08rem;
-			font-size: 0.72rem;
+			font-size: 0.8rem;
 		}
 
 		th {
-			padding: 0 0.35rem 0.05rem;
-			font-size: 0.64rem;
+			padding: 0 0.35rem;
+			font-size: 0.72rem;
 		}
 
 		td {
-			padding: 0.08rem 0.35rem;
+			height: 1.15rem;
+			padding: 0 0.35rem;
 			line-height: 1.25;
 		}
 
+		.rank b {
+			width: 1.1rem;
+			height: 1.1rem;
+			border-width: 1.5px;
+		}
+
+		td.face {
+			font-size: 0.72rem;
+		}
+
 		th:nth-child(1) {
-			width: 1.6rem;
+			width: 1.5rem;
 		}
 
 		th:nth-child(2) {
-			width: 1rem;
+			width: 1.4rem;
 		}
 
 		th:nth-child(4),
@@ -187,22 +206,24 @@
 			width: 4.8rem;
 		}
 
-		td i {
-			height: 0.72rem;
-		}
-
+		/* Always in reach, however many cars there are above. */
 		.buttons {
+			position: sticky;
+			bottom: -0.35rem;
+			margin-bottom: -0.35rem;
+			padding: 0.35rem 0;
+			background: var(--paper);
 			gap: 0.35rem;
 		}
 
 		.buttons button {
 			min-height: 2.1rem;
 			padding: 0.3rem 0.55rem;
-			font-size: 0.76rem;
+			font-size: 0.85rem;
 		}
 
 		.buttons .primary {
-			font-size: 0.82rem;
+			font-size: 0.92rem;
 		}
 	}
 </style>

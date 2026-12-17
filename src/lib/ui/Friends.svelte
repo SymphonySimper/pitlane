@@ -58,25 +58,24 @@
 		text-align: center;
 		text-transform: uppercase;
 		letter-spacing: 0.18em;
-		font-weight: 600;
+		font-weight: 700;
 	}
 
 	.or {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		color: var(--muted);
-		font-size: 0.72rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
+		color: var(--soft);
+		font-size: 0.88rem;
+		font-weight: 600;
 	}
 
 	.or::before,
 	.or::after {
 		content: '';
 		flex: 1;
-		height: 1px;
-		background: rgb(255 255 255 / 0.1);
+		height: 3px;
+		background: repeating-linear-gradient(90deg, #cdb88a 0 8px, transparent 8px 14px);
 	}
 
 	p {
@@ -87,11 +86,21 @@
 	@media (hover: none) and (pointer: coarse) {
 		button,
 		input {
-			min-height: 2.35rem;
+			min-height: 2.1rem;
+			padding-block: 0.2rem 0.4rem;
+		}
+
+		input {
+			padding-block: 0.25rem;
+		}
+
+		.primary {
+			font-size: 1.05rem;
 		}
 
 		p {
 			font-size: 0.78rem;
+			line-height: 1.2;
 		}
 	}
 </style>

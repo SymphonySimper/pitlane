@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
-	import { teamColor } from '#lib/sim/config.ts';
 	import { ITEM_NAMES } from '#lib/sim/items.ts';
 	import { Phase, formatTime } from '#lib/sim/race.ts';
 	import Digits from './Digits.svelte';
+	import Face from './Face.svelte';
 	import ItemIcon from './ItemIcon.svelte';
 	import MiniMap from './MiniMap.svelte';
 	import TouchControls from './TouchControls.svelte';
@@ -11,16 +11,9 @@
 
 	const itemTap = tap(() => app.useItem());
 
-	/** One line on what each powerup does, under its name in the slot. */
-	const HINTS: Record<number, string> = {
-		1: 'A burst of speed',
-		2: 'Drop behind you',
-		3: 'Blocks one hit',
-		4: 'Hop over trouble',
-		5: 'Big and mighty',
-		6: 'Honk cars aside',
-		7: 'Hook the car ahead'
-	};
+	/** The strip of road under the speed. The revs fill it, and its end is the red line. */
+	const STRIP = 'M-150 8C-80 14-40-4 14-4S110 2 160-34';
+	const RED = 0.86;
 
 	const hud = $derived(app.hud);
 	/** The results list says it all, and better. */
@@ -34,58 +27,106 @@
 </script>
 
 {#if !tidy}
-	<ol class="tower" aria-label="Running order">
+	<ol class="tower outlined" aria-label="Running order">
 		<!-- Keyed by place: an overtake changes what the rows say, not where they are. -->
 		{#each rows as row, k (k)}
 			<li class:player={row.player}>
 				<b><Digits value={app.tower.indexOf(row) + 1} pad={2} /></b>
-				<i style:background={teamColor(row.team)}></i>
+				<Face team={row.team} />
 				<span>{row.name}</span>
 				<small><Digits value={row.gap} /></small>
 			</li>
 		{/each}
 	</ol>
 
-	<div class="times">
-		<strong>
-			{#if hud.finished}Finished{:else}Lap <Digits value="{hud.lap}/{hud.laps}" />{/if}
-		</strong>
-		<span class="now"><Digits value={formatTime(hud.current)} /></span>
-		<span class="row-label">Last</span><span class="row-value">
-			<Digits value={formatTime(hud.last)} />
-		</span>
-		<span class="row-label">Best</span><span class="row-value">
-			<Digits value={formatTime(hud.best)} />
-		</span>
+	<div class="corner">
+		<MiniMap />
+		<div class="times outlined">
+			<span class="now"><Digits value={formatTime(hud.current)} /></span>
+			<strong>
+				{#if hud.finished}Finished{:else}Lap <Digits
+						value="{hud.lap}/{hud.laps}"
+						pad={String(hud.laps).length * 2 + 1}
+					/>{/if}
+			</strong>
+			<span>Best</span>
+			<!-- As many dashes as a lap time has digits, so it takes the same room. -->
+			<b><Digits value={hud.best < 0 ? '-:--.---' : formatTime(hud.best)} /></b>
+		</div>
 	</div>
-
-	<MiniMap />
 {/if}
 
 <div class="dash">
+	<svg viewBox="-186 -150 376 194" aria-hidden="true" fill="none" stroke-linecap="round">
+		<path
+			d={STRIP}
+			transform="translate(0 22)"
+			stroke="#0b1226"
+			stroke-opacity="0.25"
+			stroke-width="26"
+		/>
+		<path d={STRIP} transform="translate(0 11)" stroke="#1a2138" stroke-width="25" />
+		<path d={STRIP} transform="translate(0 5.5)" stroke="#1a2138" stroke-width="25" />
+		<path d={STRIP} transform="translate(0 7)" stroke="#33406a" stroke-width="20" />
+		<path d={STRIP} stroke="#1a2138" stroke-width="25" />
+		<path d={STRIP} stroke="#fff" stroke-width="20.5" />
+		<path
+			d={STRIP}
+			stroke="#f07ab4"
+			stroke-width="20.5"
+			stroke-dasharray="13"
+			stroke-linecap="butt"
+		/>
+		<path d={STRIP} stroke="#1a2138" stroke-width="15.6" />
+		<path d={STRIP} stroke="#f7f8fb" stroke-width="13" />
+		<g stroke-width="13">
+			<path
+				d={STRIP}
+				pathLength="1"
+				stroke="#f6a5a9"
+				stroke-dasharray="{1 - RED} 1"
+				stroke-dashoffset={-RED}
+				stroke-linecap="butt"
+			/>
+			<path
+				d={STRIP}
+				pathLength="1"
+				stroke="#ffcf33"
+				stroke-dasharray="{Math.min(hud.revs, RED)} 2"
+				stroke-linecap="butt"
+			/>
+			<path
+				d={STRIP}
+				pathLength="1"
+				stroke="#ee3b42"
+				stroke-dasharray="{Math.max(hud.revs - RED, 0)} 2"
+				stroke-dashoffset={-RED}
+				stroke-linecap="butt"
+			/>
+		</g>
+		<circle cx="-148" cy="4" r="31" fill="#1a2138" />
+		<circle cx="-148" r="27" fill="#f0a51c" stroke="#1a2138" stroke-width="6" />
+		<circle cx="-150" cy="-3" r="23.5" fill="#ffcf33" />
+	</svg>
 	<span class="gear">{hud.gear}</span>
-	<span class="speed"><Digits value={hud.speed} pad={3} /><small>km/h</small></span>
-	<span class="revs"><i style:transform="scaleX({hud.revs})"></i></span>
+	<span class="speed outlined"><Digits value={hud.speed} pad={3} /></span>
+	<small class="outlined">km/h</small>
 </div>
 
 <!-- The powerup in hand. Always the same size, whatever it says, and only there in a race with powerups. -->
 {#if hud.items}
-	<div class="item" class:held={hud.item !== 0} data-item={hud.item}>
+	<button
+		class="item"
+		type="button"
+		data-item={hud.item}
+		disabled={hud.item === 0}
+		aria-label="Use {hud.item ? ITEM_NAMES[hud.item] : 'item'}"
+		{...itemTap}
+	>
 		<span class="icon"><ItemIcon item={hud.item} /></span>
-		<span class="what">
-			<strong>{hud.item ? ITEM_NAMES[hud.item] : 'No item'}</strong>
-			<small>{hud.item ? HINTS[hud.item] : 'Drive into a box'}</small>
-		</span>
-		<button
-			type="button"
-			disabled={hud.item === 0}
-			aria-label="Use {hud.item ? ITEM_NAMES[hud.item] : 'item'}"
-			{...itemTap}
-		>
-			<kbd>E</kbd>
-			<span class="tap" aria-hidden="true">Use</span>
-		</button>
-	</div>
+		<kbd>E</kbd>
+		<strong>{hud.item ? ITEM_NAMES[hud.item] : 'No item'}</strong>
+	</button>
 {/if}
 
 {#if hud.phase === Phase.LIGHTS}
@@ -112,280 +153,203 @@
 
 <style>
 	.tower,
-	.times,
-	.dash,
-	.item {
+	.corner,
+	.dash {
 		position: fixed;
-		padding: 0.55rem 0.72rem;
-		border-radius: 0.95rem;
-		border: 1px solid var(--panel-edge);
-		background: linear-gradient(180deg, rgb(27 34 55 / 0.88), rgb(13 18 31 / 0.84));
-		box-shadow:
-			0 8px 22px rgb(3 6 14 / 0.28),
-			inset 0 1px 0 rgb(255 255 255 / 0.08);
 		pointer-events: none;
 	}
 
 	.tower {
-		top: 1rem;
-		left: 1rem;
+		--edge: 3.4px;
+		top: 1.9rem;
+		left: var(--hud-left);
 		width: 15.5rem;
+		font-size: 1.1rem;
+		font-weight: 600;
 	}
 
 	.tower li {
 		display: grid;
-		grid-template-columns: 1.4rem 0.4rem minmax(0, 1fr) 4.2rem;
+		grid-template-columns: 1.3em 1.35em minmax(0, 1fr) 4em;
 		align-items: center;
-		gap: 0.5rem;
-		line-height: 1.6;
+		gap: 0.35em;
+		height: 1.53em;
+		line-height: 1.53;
 	}
 
 	.tower b {
-		color: var(--soft);
-		font-weight: 600;
+		font-weight: 700;
 		text-align: right;
 	}
 
-	.tower li:first-child b {
-		color: var(--gold);
-	}
-
-	.tower i {
-		height: 1rem;
-		border-radius: 0.24rem;
-		box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16);
-	}
-
 	.tower span {
+		/* Room for the edge of the letters, which is cut off with the rest. */
+		margin: 0 -0.15em;
+		padding: 0 0.15em;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
 	.tower small {
-		color: var(--soft);
-		font-size: 0.88rem;
+		font-size: 0.92em;
 		text-align: right;
 		white-space: nowrap;
 	}
 
 	.tower .player {
 		color: var(--gold);
+		font-weight: 700;
 	}
 
-	.tower .player span {
-		font-weight: 600;
+	.corner {
+		top: 0.5rem;
+		right: var(--hud-right);
+		display: grid;
+		justify-items: end;
 	}
 
 	.times {
-		top: 1rem;
-		right: 1rem;
+		--edge: 3.4px;
 		display: grid;
-		grid-template-columns: auto 1fr;
-		width: 11rem;
-		gap: 0 0.8rem;
-	}
-
-	.times strong {
-		grid-column: 1 / -1;
-		color: var(--soft);
-		font-size: 0.98rem;
+		grid-template-columns: 4.9em auto 4.3em;
+		justify-content: end;
+		gap: 0 0.4em;
+		font-size: 1.05rem;
 		font-weight: 600;
-		letter-spacing: 0.08em;
-		line-height: 1.35;
-		text-transform: uppercase;
-	}
-
-	.times .now {
-		grid-column: 1 / -1;
-		color: var(--ink);
-		font-size: 1.65rem;
-		font-weight: 600;
-		line-height: 1.25;
-	}
-
-	.times .row-label {
-		color: var(--muted);
-		font-size: 0.82rem;
-		line-height: 1.45;
-	}
-
-	.times .row-value {
-		font-size: 0.9rem;
-		line-height: 1.45;
-		text-align: right;
-	}
-
-	.dash {
-		right: 1rem;
-		bottom: 1rem;
-		display: grid;
-		grid-template-columns: 2.6rem 1fr;
-		align-items: baseline;
-		gap: 0 0.85rem;
-		width: 14rem;
-		font-weight: 600;
-	}
-
-	.gear {
-		font-size: 3.2rem;
-		line-height: 1;
-		color: var(--gold);
-		text-shadow: 0 2px 0 rgb(0 0 0 / 0.25);
-	}
-
-	.speed {
-		font-size: 2.85rem;
-		line-height: 1;
-		text-align: right;
-	}
-
-	.speed small {
-		margin-left: 0.3rem;
-		font-size: 0.95rem;
-		color: var(--soft);
-		letter-spacing: 0.02em;
-	}
-
-	.revs {
-		grid-column: 1 / -1;
-		height: 0.62rem;
-		margin-top: 0.5rem;
-		border-radius: 999px;
-		background: rgb(0 0 0 / 0.28);
-		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
-		overflow: hidden;
-	}
-
-	.revs i {
-		display: block;
-		height: 100%;
-		border-radius: 999px;
-		transform-origin: left;
-		background: linear-gradient(90deg, #2fbf4a, #ffcc1a 60%, var(--red));
-	}
-
-	.item {
-		right: 1rem;
-		bottom: 7.3rem; /* clears the dash, whose height never changes */
-		display: grid;
-		grid-template-columns: 2.5rem minmax(0, 1fr) 2.2rem;
-		align-items: center;
-		gap: 0.6rem;
-		width: 14.5rem;
-		height: 4.25rem;
-		pointer-events: none;
-	}
-
-	.item .icon {
-		width: 2.5rem;
-		height: 2.5rem;
-		padding: 0.3rem;
-		border-radius: 0.7rem;
-		background: rgb(255 255 255 / 0.08);
-		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
-		color: #8f98ad;
-	}
-
-	.item .what {
-		display: grid;
-		gap: 0.05rem;
-		min-width: 0;
-	}
-
-	.item strong {
-		font-size: 1.16rem;
-		font-weight: 600;
-		line-height: 1.15;
-		color: var(--soft);
-	}
-
-	.item small {
-		overflow: hidden;
-		font-size: 0.76rem;
-		line-height: 1.2;
-		color: var(--soft);
-		text-overflow: ellipsis;
+		line-height: 1.4;
 		white-space: nowrap;
 	}
 
-	.item.held {
-		border-color: rgb(255 216 77 / 0.42);
-		box-shadow:
-			0 8px 22px rgb(3 6 14 / 0.28),
-			inset 0 0 0 1px rgb(255 216 77 / 0.26),
-			0 0 20px rgb(255 216 77 / 0.12);
+	.times .now {
+		--edge: 5px;
+		grid-column: 1 / -1;
+		font-size: 2.4rem;
+		font-weight: 700;
+		line-height: 1.12;
+		text-align: right;
 	}
 
-	.item.held strong {
-		color: var(--ink);
+	.times strong {
+		text-align: right;
+		color: var(--gold);
+		font-weight: 700;
 	}
 
-	.item.held .icon {
-		background: rgb(255 255 255 / 0.15);
-		color: var(--ink);
+	.times b {
+		text-align: right;
+		font-weight: 700;
 	}
 
-	.item[data-item='1'] .icon {
-		color: #ffb02e;
+	/* Sized by its own font: the strip is 376 units wide and the speed 112 high. */
+	.dash {
+		left: 50%;
+		bottom: 1rem;
+		translate: -50%;
+		width: 3.357em;
+		height: 1.732em;
+		font-size: 2.5rem;
+		font-weight: 700;
+		line-height: 1;
 	}
 
-	.item[data-item='2'] .icon {
-		color: #6cc6ff;
+	.dash svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
 	}
 
-	.item[data-item='3'] .icon {
-		color: #9fe8ff;
+	.gear {
+		position: absolute;
+		left: 0;
+		bottom: 0.395em;
+		width: 1.545em;
+		color: #1a2138;
+		font-size: 0.44em;
+		text-align: center;
 	}
 
-	.item[data-item='4'] .icon {
-		color: #7ee081;
+	.speed {
+		--edge: 5px;
+		position: absolute;
+		right: 1.036em;
+		bottom: 0.55em;
 	}
 
-	.item[data-item='5'] .icon {
-		color: #c79bff;
+	.dash small {
+		--edge: 3.4px;
+		position: absolute;
+		left: 5.93em;
+		bottom: 1.6em;
+		font-size: 0.41em;
+		font-weight: 600;
 	}
 
-	.item[data-item='6'] .icon {
-		color: #ff7a6e;
-	}
-
-	.item[data-item='7'] .icon {
-		color: #ff8fb3;
-	}
-
-	.item button {
+	.item {
+		position: fixed;
+		right: var(--hud-right);
+		bottom: 1.2rem;
 		display: grid;
-		place-items: center;
-		width: 2.2rem;
-		height: 2.2rem;
+		grid-template: 1.9rem 1.4rem / 4.6rem 4.2rem;
+		align-items: center;
+		column-gap: 0.4rem;
 		padding: 0;
-		border-radius: 0.65rem;
-		pointer-events: auto;
+		border: 0;
+		background: none;
+		box-shadow: none;
+		filter: drop-shadow(0 2px 1.5px rgb(11 18 38 / 0.6));
+		text-align: left;
+		touch-action: none;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+
+	.item:hover,
+	.item:active {
+		background: none;
+		box-shadow: none;
+		transform: none;
+	}
+
+	.item:disabled {
+		opacity: 0.8;
+		filter: drop-shadow(0 2px 1.5px rgb(11 18 38 / 0.6));
+	}
+
+	.item .icon {
+		grid-row: 1 / -1;
+		width: 4.6rem;
+		height: 4.6rem;
+		margin-block: -0.65rem;
+	}
+
+	.item:active:not(:disabled) .icon {
+		transform: scale(0.92);
+	}
+
+	.item strong {
+		color: #fff;
+		font-size: 1.06rem;
+		font-weight: 700;
+		line-height: 1.2;
+		white-space: nowrap;
 	}
 
 	.item kbd {
-		padding: 0.12rem 0.34rem;
-		border: 1px solid rgb(255 255 255 / 0.14);
-		border-radius: 0.38rem;
-		background: rgb(0 0 0 / 0.24);
-		box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.22);
+		display: grid;
+		place-items: center;
+		width: 1.45rem;
+		height: 1.45rem;
+		border-radius: 0.5rem;
+		background: #fff;
+		box-shadow: 0 4px 0 #b9c3d6;
+		color: #1a2138;
 		font: inherit;
-		font-size: 0.86rem;
+		font-size: 0.9rem;
 		font-weight: 700;
-		line-height: 1.15;
-	}
-
-	.item .tap {
-		display: none;
-		font-size: 0.74rem;
-		font-weight: 700;
-		letter-spacing: 0.02em;
-		text-transform: uppercase;
-	}
-
-	.item button:disabled {
-		opacity: 0.35;
+		line-height: 1;
 	}
 
 	.lights {
@@ -462,157 +426,84 @@
 	@media (max-width: 45rem) {
 		.tower {
 			width: 13rem;
-			font-size: 0.85rem;
+			font-size: 0.9rem;
 		}
 	}
 
-	/* Phone landscape: compact corner panels, leaving the thumbs free. */
+	/* Phone landscape: the same corners, smaller, with the bottom ones left to the thumbs. */
 	@media (hover: none) and (pointer: coarse) {
-		.tower,
-		.times,
-		.dash,
-		.item {
-			padding: 0.32rem 0.45rem;
-			border-radius: 0.75rem;
-		}
-
 		.tower {
-			top: calc(0.4rem + env(safe-area-inset-top));
-			left: calc(0.5rem + env(safe-area-inset-left));
-			width: 11.7rem;
-			font-size: 0.67rem;
+			--edge: 3px;
+			top: calc(0.75rem + env(safe-area-inset-top));
+			width: 11.6rem;
+			font-size: 0.875rem;
 		}
 
 		.tower li {
-			grid-template-columns: 1.05rem 0.3rem minmax(0, 1fr) 3rem;
-			gap: 0.3rem;
-			line-height: 1.28;
+			height: 1.36em;
+			line-height: 1.36;
 		}
 
-		.tower i {
-			height: 0.72rem;
-			border-radius: 0.18rem;
-		}
-
-		.tower small {
-			font-size: 0.61rem;
+		.corner {
+			top: calc(0.35rem + env(safe-area-inset-top));
 		}
 
 		.times {
-			top: calc(0.4rem + env(safe-area-inset-top));
-			right: calc(0.5rem + env(safe-area-inset-right));
-			width: 8.4rem;
-			gap: 0 0.45rem;
-		}
-
-		.times strong {
-			font-size: 0.76rem;
+			--edge: 3px;
+			gap: 0 0.35em;
+			font-size: 0.8125rem;
 			line-height: 1.3;
 		}
 
 		.times .now {
-			font-size: 1.12rem;
-			line-height: 1.2;
-		}
-
-		.times .row-label {
-			font-size: 0.62rem;
-			line-height: 1.35;
-		}
-
-		.times .row-value {
-			font-size: 0.68rem;
-			line-height: 1.35;
+			--edge: 3.8px;
+			font-size: 1.5rem;
+			line-height: 1.1;
 		}
 
 		.dash {
-			left: 50%;
-			right: auto;
-			translate: -50%;
-			bottom: calc(0.45rem + env(safe-area-inset-bottom));
-			width: 8.8rem;
-			gap: 0 0.42rem;
-			grid-template-columns: 1.55rem 1fr;
-		}
-
-		.gear {
+			bottom: calc(0.4rem + env(safe-area-inset-bottom));
 			font-size: 1.75rem;
 		}
 
 		.speed {
-			font-size: 1.7rem;
+			--edge: 3.8px;
 		}
 
-		.speed small {
-			margin-left: 0.18rem;
-			font-size: 0.6rem;
+		.dash small {
+			--edge: 3px;
+			left: 5.06em;
+			bottom: 1.36em;
+			font-size: 0.48em;
 		}
 
-		.revs {
-			height: 0.36rem;
-			margin-top: 0.28rem;
-		}
-
+		/* The whole of it is the button, centred over Gas. */
 		.item {
-			top: calc(6.2rem + env(safe-area-inset-top));
-			right: calc(0.5rem + env(safe-area-inset-right));
-			bottom: auto;
-			grid-template-columns: 1.9rem minmax(0, 1fr) 2.4rem;
-			gap: 0.4rem;
-			width: 10.5rem;
-			height: 3.05rem;
+			right: calc(var(--hud-right) - 0.55rem);
+			bottom: calc(5.85rem + env(safe-area-inset-bottom));
+			grid-template: 3.6rem 1.3rem / 5rem;
+			justify-items: center;
+			align-content: center;
+			height: 5.5rem;
 		}
 
 		.item .icon {
-			width: 1.9rem;
-			height: 1.9rem;
-			padding: 0.24rem;
-			border-radius: 0.55rem;
+			grid-row: auto;
+			width: 3.6rem;
+			height: 3.6rem;
+			margin: 0;
 		}
 
 		.item strong {
-			font-size: 0.9rem;
-		}
-
-		.item small {
-			font-size: 0.61rem;
-		}
-
-		.item button {
-			position: absolute;
-			inset: 0;
-			display: block;
-			width: auto;
-			height: auto;
-			padding: 0;
-			border: 0;
-			border-radius: inherit;
-			background: transparent;
-			box-shadow: none;
-		}
-
-		.item button:hover,
-		.item button:active {
-			background: transparent;
-			box-shadow: none;
-			filter: none;
-			transform: none;
+			font-size: 0.94rem;
 		}
 
 		.item kbd {
 			display: none;
 		}
 
-		.item .tap {
-			position: absolute;
-			top: 50%;
-			right: 0.8rem;
-			display: block;
-			translate: 0 -50%;
-		}
-
 		.lights {
-			top: 44%;
+			top: calc(3.6rem + env(safe-area-inset-top));
 			gap: 0.42rem;
 			padding: 0.4rem 0.65rem;
 		}
@@ -623,7 +514,7 @@
 		}
 
 		.message {
-			top: 44%;
+			top: 28%;
 			font-size: clamp(1.5rem, 7vmin, 2.4rem);
 		}
 

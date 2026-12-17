@@ -4,7 +4,7 @@
 import { replaceState } from '$app/navigation';
 import type { Engine } from '#lib/game/engine.ts';
 import { Net, socketUrl } from '#lib/game/net.ts';
-import type { Action, TouchControl } from '#lib/game/input.ts';
+import type { Action, TouchPedal } from '#lib/game/input.ts';
 import { SERVER_PEER, isTrackId } from '#lib/sim/config.ts';
 import {
 	NEW_ROOM,
@@ -149,9 +149,14 @@ class App {
 		else if (a === 'fullscreen') this.toggleFullscreen();
 	}
 
-	/** Touch driving buttons: steering, throttle and brake. */
-	touch(control: TouchControl, on: boolean): void {
-		this.engine?.setTouch(control, on);
+	/** Hold or release a touch pedal. */
+	pressTouch(pedal: TouchPedal, on: boolean): void {
+		this.engine?.pressTouch(pedal, on);
+	}
+
+	/** Steer with the touch stick, from -1 (right) to 1 (left). */
+	steerTouch(steer: number): void {
+		this.engine?.steerTouch(steer);
 	}
 
 	clearTouch(): void {
