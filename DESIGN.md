@@ -126,14 +126,19 @@ Never remove it without putting something as clear in its place.
 
 ### HUD
 
-| Where         | What                                                                                                                |
-| ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Top left      | Running order: place, face, name, gap. You are gold. Tab switches between all cars and four; touch starts with four |
-| Top right     | The map. Under it this lap's time, then `Lap 1/3` in gold and `Best`                                                |
-| Bottom centre | Speed over a strip of road that the revs fill with gold, red for the last 14%. Gear in a gold disc                  |
-| Bottom right  | The powerup: icon, name and its key, with a soft shadow and no outline or panel                                     |
+| Where         | What                                                                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Top left      | Running order: place, face, name, gap. You are gold. Tab switches between all cars and four; touch starts with four                                                              |
+| Top right     | The map. Under it this lap's time, then `Lap 1/3` in gold and `Best`                                                                                                             |
+| Bottom centre | Speed over a strip of road that the revs fill with gold, red for the last 14%. Gear in a gold disc                                                                               |
+| Bottom right  | The powerup: icon, name and its key, with a soft shadow and no outline or panel                                                                                                  |
+| Around you    | Arrows for cars close behind or alongside, in their team colour. They point where the car is relative to you and fade out by 15 m; cars ahead are already on screen and get none |
 
 The short order is the top three and you, or the top four, so it is always four rows.
+
+**The nearby arrows** (`Nearby.svelte`, fed by `nearbyCars` in `hud.ts`) sit on an ellipse around the player's
+car, point the way the other car is from you (down for behind, sideways for alongside), and stay hidden until
+the race is on.
 
 **The map** (`MiniMap.svelte`) is the circuit as a toy road, like the strip under the speed: a shadow, ink
 sides, pink and white kerbs and a white top. There is no land around it.

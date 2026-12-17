@@ -16,6 +16,20 @@ export type TowerRow = {
 	followed: boolean;
 };
 
+/** A car close behind or alongside, for the arrows around your car. */
+export type NearbyCar = {
+	index: number;
+	team: number;
+	/** Degrees clockwise from straight ahead: 180 is behind, 90 to the right. */
+	bearing: number;
+	/** 0..1, fading out with distance. */
+	strength: number;
+};
+
+/** Metres at which a nearby car's arrow starts to show, and where it is at full strength. */
+export const NEAR_RANGE = 15;
+export const NEAR_FULL = 6;
+
 export const emptyHud = () => ({
 	phase: Phase.LOADING as Phase,
 	lap: 1,
@@ -31,6 +45,8 @@ export const emptyHud = () => ({
 	/** The powerup in hand (Item.NONE for none), and whether this race has powerups to use. */
 	item: Item.NONE as Item,
 	items: false,
+	/** Cars close behind or alongside, nearest last. */
+	nearby: [] as NearbyCar[],
 	/** Bumped on every read, so views that track live sim state know to redraw. */
 	seq: 0
 });
@@ -52,7 +68,42 @@ export function readHud(h: ReturnType<typeof emptyHud>, race: Race, car: Car): v
 	h.spectating = race.player ? '' : car.name;
 	h.item = car.item;
 	h.items = race.items !== null && race.player !== null;
+	h.nearby = nearbyCars(race, car);
 	h.seq++;
+}
+
+/** Cars within reach behind or beside the followed car, with the direction they are in. */
+export function nearbyCars(race: Race, followed: Car): NearbyCar[] {
+	if (
+		race.phase !== Phase.RACING ||
+		race.player !== followed ||
+		followed.retired ||
+		followed.finished
+	)
+		return [];
+	const found: NearbyCar[] = [];
+	for (const other of race.cars) {
+		if (other === followed || other.retired) continue;
+		const dx = other.x - followed.x;
+		const dy = other.y - followed.y;
+		const dist = Math.hypot(dx, dy);
+		if (dist < 0.01 || dist >= NEAR_RANGE) continue;
+		const forward = dx * followed.fwdX + dy * followed.fwdY;
+		// A car ahead is already on screen; only point out ones behind or alongside.
+		if (forward > 0) continue;
+		const right = -(dx * followed.leftX + dy * followed.leftY);
+		const bearing = ((Math.atan2(right, forward) * 180) / Math.PI + 360) % 360;
+		const t = clamp((NEAR_RANGE - dist) / (NEAR_RANGE - NEAR_FULL), 0, 1);
+		found.push({
+			index: other.index,
+			team: other.team,
+			bearing,
+			strength: t * t * (3 - 2 * t)
+		});
+	}
+	// Nearest last, so it draws on top when arrows share a direction.
+	found.sort((a, b) => a.strength - b.strength);
+	return found;
 }
 
 export function towerRows(race: Race, followed: Car): TowerRow[] {

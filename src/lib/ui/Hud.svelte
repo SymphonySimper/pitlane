@@ -6,6 +6,7 @@
 	import Face from './Face.svelte';
 	import ItemIcon from './ItemIcon.svelte';
 	import MiniMap from './MiniMap.svelte';
+	import Nearby from './Nearby.svelte';
 	import TouchControls from './TouchControls.svelte';
 	import { tap } from './tap.ts';
 
@@ -27,6 +28,7 @@
 </script>
 
 {#if !tidy}
+	<Nearby />
 	<ol class="tower outlined" aria-label="Running order">
 		<!-- Keyed by place: an overtake changes what the rows say, not where they are. -->
 		{#each rows as row, k (k)}
