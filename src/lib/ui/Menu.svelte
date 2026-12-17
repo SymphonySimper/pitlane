@@ -135,9 +135,22 @@
 				{@render stepper('Laps', 'laps', 1, 50)}
 				{@render stepper('Bots', 'bots', 0, MAX_CARS - 1)}
 			</div>
+			<button
+				type="button"
+				class="powerups"
+				role="switch"
+				aria-checked={settings.items}
+				onclick={() => {
+					settings.items = !settings.items;
+					saveSettings();
+				}}
+			>
+				<span>Powerups</span>
+				<b>{settings.items ? 'On' : 'Off'}</b>
+			</button>
 		</section>
 		{#if !canPick}
-			<p class="picking">{app.leaderName} picks the track, laps and bots.</p>
+			<p class="picking">{app.leaderName} picks the track, laps, bots and powerups.</p>
 		{/if}
 	</div>
 
@@ -310,6 +323,23 @@
 
 	.stepper input::-webkit-inner-spin-button {
 		appearance: none;
+	}
+
+	.powerups {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		height: 2.8rem;
+		font-weight: 600;
+	}
+
+	.powerups b {
+		color: var(--gold);
+	}
+
+	.powerups[aria-checked='false'] b {
+		color: var(--soft);
 	}
 
 	.go {

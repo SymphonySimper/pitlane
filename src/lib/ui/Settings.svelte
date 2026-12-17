@@ -58,6 +58,8 @@
 		<dd>S, Down or Space</dd>
 		<dt>Drift</dt>
 		<dd>Tap the brake while turning</dd>
+		<dt>Use powerup</dt>
+		<dd>E or gamepad B</dd>
 		<dt>Camera</dt>
 		<dd>C</dd>
 		<dt>Back on track</dt>

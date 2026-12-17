@@ -7,11 +7,18 @@
 
 import * as THREE from 'three';
 import { hex, teamColors } from '#lib/sim/config.ts';
-import { Surface, TOP_SPEED, isOffRoad, wheelAngle } from '#lib/sim/physics.ts';
+import {
+	Effect,
+	EFFECT_TIME,
+	Surface,
+	TOP_SPEED,
+	isOffRoad,
+	wheelAngle
+} from '#lib/sim/physics.ts';
 import { TAU, clamp, lerp, lerpAngle, rand, smooth } from '#lib/sim/math.ts';
 import type { Car, CarListener } from '#lib/sim/car.ts';
 import { instances, paint, shared } from './materials.ts';
-import type { Particles } from './particles.ts';
+import type { ParticleKind, Particles } from './particles.ts';
 
 const WHEEL_RADII = [0.46, 0.46, 0.56, 0.56]; // FL, FR, RL, RR: cartoon balloon tyres
 /** Chassis springs (heave m, pitch rad, roll rad) in rad/s: lively, but settled after a bounce or so. */
@@ -24,6 +31,8 @@ const CHASSIS_PIVOT = 0.55;
 const HEAD_SPRING = TAU * 2.6;
 const WHIP_SPRING = TAU * 2.1;
 const FLAME_TIME = 0.16;
+/** How high a spring hops the car, in metres. */
+const HOP_HEIGHT = 2.4;
 const LABEL_RANGE = 80;
 /** Metres over which they fade out, so a distant pack isn't a smear of names. */
 const LABEL_FADE = 35;
@@ -31,7 +40,8 @@ const WHEELS = ['WheelFL', 'WheelFR', 'WheelRL', 'WheelRR'];
 /** Too small or too bright to cast a shadow. */
 const NO_SHADOW = new Set(['Eyes', 'Pupils', 'Flame']);
 /** Emitted per second while on. */
-const RATE = { dust: 24, smoke: 22, sparks: 70 };
+const RATE = { dust: 24, smoke: 22, sparks: 70, boost: 64, slip: 26 };
+type Rate = keyof typeof RATE;
 
 /** A spring's acceleration at `x` moving at `v`. `w` is how fast it is in rad/s; `damping` of 1 stops dead. */
 const spring = (x: number, v: number, target: number, w: number, damping: number): number =>
@@ -43,6 +53,8 @@ export class CarAnim implements CarListener {
 	/** Interpolated pose, as last drawn. */
 	x = 0;
 	z = 0;
+	/** How far off the ground a spring has the car, in metres. */
+	y = 0;
 	heading = 0;
 	visible = true;
 	onImpact: ((strength: number) => void) | null = null;
@@ -89,8 +101,11 @@ export class CarAnim implements CarListener {
 	private hop = 0;
 	private lastGear = 1;
 	private lastThrottle = 0;
+	/** What the powerups were doing last tick, to notice when one starts or ends. */
+	private airborne = false;
+	private bubble = false;
 	private readonly spin = [0, 0, 0, 0];
-	private readonly owed = { dust: 0, smoke: 0, sparks: 0 };
+	private readonly owed: Record<Rate, number> = { dust: 0, smoke: 0, sparks: 0, boost: 0, slip: 0 };
 
 	constructor(car: Car, model: THREE.Object3D) {
 		this.car = car;
@@ -173,6 +188,47 @@ export class CarAnim implements CarListener {
 		this.bounce(dt, spd, vx);
 		this.animateDriver(dt, spd);
 		this.effects(dt, spd, vx, particles);
+		// A bubble popping, and a spring coming back down, leave a puff behind.
+		const air = car.has(Effect.AIR);
+		const bubble = car.has(Effect.BUBBLE);
+		if (this.bubble && !bubble) this.popBubble(particles);
+		if (this.airborne && !air) this.land(particles);
+		this.bubble = bubble;
+		this.airborne = air;
+	}
+
+	private popBubble(particles: Particles): void {
+		const car = this.car;
+		const r = 1.1 * car.size;
+		for (let k = 0; k < 8; k++) {
+			const a = (k / 8) * TAU + this.clock;
+			particles.emit(
+				'smoke',
+				car.x + Math.cos(a) * r,
+				(1.0 + Math.sin(a * 2) * 0.4) * car.size + this.y,
+				car.y + Math.sin(a) * r,
+				Math.cos(a),
+				0.4,
+				Math.sin(a)
+			);
+		}
+	}
+
+	private land(particles: Particles): void {
+		this.swayV[0]! -= 1.8; // squash as it lands
+		const car = this.car;
+		for (let k = 0; k < 8; k++) {
+			const a = (k / 8) * TAU;
+			particles.emit(
+				'smoke',
+				car.x + Math.cos(a) * 1.1 * car.size,
+				0.25,
+				car.y + Math.sin(a) * 1.1 * car.size,
+				Math.cos(a),
+				0.2,
+				Math.sin(a)
+			);
+		}
 	}
 
 	/**
@@ -182,9 +238,16 @@ export class CarAnim implements CarListener {
 	private bounce(dt: number, spd: number, vx: number): void {
 		const car = this.car;
 		const avx = Math.abs(vx);
+		const flying = car.has(Effect.BOOST) || car.has(Effect.AIR) || car.has(Effect.GIANT);
 		let heave = -0.05 * clamp(spd / TOP_SPEED, 0, 1); // downforce squat
 		let pitch = clamp(this.accF * 0.004, -0.09, 0.09);
 		let roll = clamp(-this.accL * 0.003, -0.1, 0.1);
+		if (car.has(Effect.SLIP)) {
+			// A slide is a wobble: the body rocks and the nose bobs like a wet dog.
+			heave += Math.sin(this.clock * 19) * 0.035;
+			pitch += Math.sin(this.clock * 17) * 0.03;
+			roll += Math.sin(this.clock * 21) * 0.075;
+		}
 		if (car.locked || avx < 2) {
 			// Revving on the spot shakes the whole car.
 			const rev = car.throttle * (car.locked ? 0.6 : 0.3);
@@ -194,7 +257,7 @@ export class CarAnim implements CarListener {
 		}
 		const onKerb = car.surface === Surface.KERB;
 		const v = this.swayV;
-		if (car.surface !== Surface.ASPHALT && avx > 4) {
+		if (!flying && car.surface !== Surface.ASPHALT && avx > 4) {
 			// A kick every kerb stripe (or every bump in the grass), on the side that's off the road.
 			this.bump += avx * dt;
 			const spacing = onKerb ? 4 : 2.5;
@@ -267,6 +330,9 @@ export class CarAnim implements CarListener {
 		this.lastThrottle = car.throttle;
 		this.backfire = Math.max(this.backfire - dt, 0);
 
+		const boost = car.has(Effect.BOOST);
+		const slip = car.has(Effect.SLIP);
+		const flying = boost || car.has(Effect.AIR) || car.has(Effect.GIANT);
 		const offTrack = isOffRoad(car.surface);
 		// Tyre smoke: sliding sideways, spinning the rears off the line, or a burnout on the grid.
 		const wheelspin = car.throttle > 0.9 && avx < 14 && this.accF > 5;
@@ -275,14 +341,31 @@ export class CarAnim implements CarListener {
 			wheelspin ||
 			(car.locked && car.throttle > 0.95);
 		this.sparking = Math.max(this.sparking - dt, 0);
-		this.emit('dust', offTrack && avx > 6, dt, particles, 0.3, 0.3, 1.8, 1);
-		this.emit('smoke', smoking, dt, particles, 0.9, 0.3, 1.5, 0.6);
-		this.emit('sparks', this.sparking > 0, dt, particles, 0.6, 0.4, 0, 0);
+		this.emit('dust', 'dust', offTrack && avx > 6 && !flying, dt, particles, 0.3, 0.3, 1.8, 1);
+		this.emit('smoke', 'smoke', smoking, dt, particles, 0.9, 0.3, 1.5, 0.6);
+		this.emit('sparks', 'sparks', this.sparking > 0, dt, particles, 0.6, 0.4, 0, 0);
+		// Boost: a jet of embers out of the exhausts. A slide: smoke off the tyres.
+		this.emit('sparks', 'boost', boost && spd > 4, dt, particles, 0.55, 0.5, 2.0, 5);
+		this.emit(
+			'smoke',
+			'slip',
+			slip && spd > 8 && !car.has(Effect.AIR),
+			dt,
+			particles,
+			0.85,
+			0.25,
+			1.3,
+			0.5
+		);
 	}
 
-	/** Spread over `wide` metres either side, `back` metres behind, heading up and `lean` backwards. */
+	/**
+	 * Emit into the `pool` of particles at `RATE[key]` per second while `on`. Spread over `wide` metres
+	 * either side, `back` metres behind the car, heading up and `lean` backwards.
+	 */
 	private emit(
-		kind: 'dust' | 'smoke' | 'sparks',
+		pool: ParticleKind,
+		key: Rate,
 		on: boolean,
 		dt: number,
 		particles: Particles,
@@ -291,16 +374,16 @@ export class CarAnim implements CarListener {
 		back: number,
 		lean: number
 	): void {
-		if (!on) return void (this.owed[kind] = 0);
+		if (!on) return void (this.owed[key] = 0);
 		const car = this.car;
 		const l = Math.hypot(1, lean);
-		this.owed[kind] += RATE[kind] * dt;
-		while (this.owed[kind] >= 1) {
-			this.owed[kind]--;
+		this.owed[key] += RATE[key] * dt;
+		while (this.owed[key] >= 1) {
+			this.owed[key]--;
 			const side = rand(-wide, wide);
 			const x = car.x - car.fwdX * back + car.leftX * side;
 			const z = car.y - car.fwdY * back + car.leftY * side;
-			particles.emit(kind, x, height, z, (-car.fwdX * lean) / l, 1 / l, (-car.fwdY * lean) / l);
+			particles.emit(pool, x, height, z, (-car.fwdX * lean) / l, 1 / l, (-car.fwdY * lean) / l);
 		}
 	}
 
@@ -316,11 +399,19 @@ export class CarAnim implements CarListener {
 		this.z = lerp(this.prevZ, car.y, alpha);
 		this.heading = lerpAngle(this.prevHeading, car.heading, alpha);
 		this.visible = !car.retired && (car.ghost <= 0 || car.ghost % 0.25 < 0.17);
-		if (!this.visible) return;
+		if (!this.visible) {
+			this.y = 0;
+			return;
+		}
 		const spd = car.speed();
 		const vx = car.forwardSpeed();
-		this.root.position.set(this.x, 0, this.z);
+		// A spring hops the whole car in an arc: up off the ground and down again.
+		const air = car.effects[Effect.AIR]!;
+		const hop = air > 0 ? Math.sin(Math.PI * clamp(1 - air / EFFECT_TIME[Effect.AIR]!, 0, 1)) : 0;
+		this.y = hop * HOP_HEIGHT;
+		this.root.position.set(this.x, this.y, this.z);
 		this.root.rotation.y = this.heading;
+		this.root.scale.setScalar(car.size); // a giant is a big car
 
 		// Squash when it sits down, stretch when it springs up, and a touch longer at speed.
 		const heave = lerp(this.prevSway[0]!, this.sway[0]!, alpha);
@@ -340,7 +431,9 @@ export class CarAnim implements CarListener {
 		let open = this.blink < 0 ? 0.12 : 1;
 		open *= lerp(1, 0.6, clamp((spd - 60) / 30, 0, 1));
 		if (car.finished && this.clock % 1.6 < 1.2) open = 0.35; // happy squint
-		const wide = 1 + this.surprise * 0.5;
+		let wide = 1 + this.surprise * 0.5;
+		if (this.airborne) wide += 0.45; // wheee
+		if (car.has(Effect.SLIP)) wide += 0.35; // whoa
 		this.eyes.scale.set(wide, open * wide, wide);
 		const pupils = this.pupils.position.copy(this.pupilRest);
 		if (this.dizzy > 0) {
@@ -350,10 +443,13 @@ export class CarAnim implements CarListener {
 
 		this.antenna.rotation.set(this.whipX, 0, this.whipZ);
 
-		if (this.backfire > 0) {
-			const life = this.backfire / FLAME_TIME;
-			const f = life * rand(0.8, 1.2) * this.backfireSize;
-			flame.scale.set(f, (0.4 + life) * this.backfireSize * this.backfireSize, f);
+		const boosting = car.has(Effect.BOOST);
+		if (this.backfire > 0 || boosting) {
+			// A backfire pops; a boost is a steady roar of flame that flickers every frame.
+			const life = boosting ? 0.85 + Math.sin(this.clock * 50) * 0.12 : this.backfire / FLAME_TIME;
+			const size = boosting ? Math.max(this.backfireSize, 1.3) : this.backfireSize;
+			const f = life * (boosting ? 1 : rand(0.8, 1.2)) * size;
+			flame.scale.set(f, (0.4 + life) * size * size, f);
 		} else flame.scale.setScalar(0);
 
 		const steerAngle = wheelAngle(car.steer, Math.abs(vx));
@@ -435,7 +531,7 @@ export class CarsView {
 	tags(camera: THREE.Camera, followed: Car | null): void {
 		this.labels.forEach((tag, i) => {
 			const a = this.anims[i]!;
-			tag.position.set(a.x, 2.1, a.z);
+			tag.position.set(a.x, 2.15 * a.car.size + a.y, a.z);
 			const away = tag.position.distanceTo(camera.position);
 			tag.material.opacity = Math.min((LABEL_RANGE - away) / LABEL_FADE, 1);
 			tag.visible = !a.car.retired && a.car !== followed && away < LABEL_RANGE;

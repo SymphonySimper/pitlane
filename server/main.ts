@@ -2,7 +2,7 @@
 // `just serve`, or `pnpm server` after a build (node runs the TypeScript directly).
 //
 // Options: --port=7777 --autostart=N (start a race once N players are in the open lobby) --laps=3 --bots=5
-// --track=meadow
+// --track=meadow --items (powerups in automatic races)
 
 import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
@@ -18,7 +18,8 @@ const { values: args } = parseArgs({
 		autostart: { type: 'string', default: '0' },
 		laps: { type: 'string', default: '3' },
 		bots: { type: 'string', default: '5' },
-		track: { type: 'string', default: TRACK_IDS[0] }
+		track: { type: 'string', default: TRACK_IDS[0] },
+		items: { type: 'boolean', default: false }
 	}
 });
 
@@ -66,7 +67,7 @@ wss.on('connection', (ws) => {
 			room = joined;
 			if (autostart > 0 && room.code === OPEN_ROOM && room.size >= autostart && !room.race) {
 				autostart = 0;
-				room.start(Number(args.laps), Number(args.bots), args.track);
+				room.start(Number(args.laps), Number(args.bots), args.track, args.items);
 			}
 		}
 	});

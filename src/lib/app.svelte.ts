@@ -135,6 +135,7 @@ class App {
 	private action(a: Action): void {
 		if (a === 'pause') this.setPaused(!this.paused);
 		else if (a === 'timing') this.timing = !this.timing;
+		else if (a === 'item') this.useItem();
 		else if (a === 'mute') this.setVolume(settings.volume, !settings.muted);
 		else if (a === 'fullscreen') {
 			if (document.fullscreenElement) void document.exitFullscreen();
@@ -153,8 +154,8 @@ class App {
 
 	solo(): void {
 		this.leave(false);
-		const { laps, bots, track } = settings;
-		void this.load(soloConfig({ laps, bots, track, player: this.driver }), false);
+		const { laps, bots, track, items } = settings;
+		void this.load(soloConfig({ laps, bots, track, items, player: this.driver }), false);
 	}
 
 	private get driver() {
@@ -163,8 +164,8 @@ class App {
 
 	spectate(): void {
 		this.leave(false);
-		const { laps, bots, track } = settings;
-		void this.load(soloConfig({ laps, bots: bots + 1, track }), false);
+		const { laps, bots, track, items } = settings;
+		void this.load(soloConfig({ laps, bots: bots + 1, track, items }), false);
 	}
 
 	private async load(config: RaceConfig, online: boolean): Promise<void> {
@@ -182,6 +183,10 @@ class App {
 			over: (results) => {
 				this.setPaused(false);
 				this.results = results;
+			},
+			// This machine decided its own car used an item: the others have to hear about it.
+			item: (use, local) => {
+				if (local) this.net?.send({ t: 'item', item: use.item, x: use.x, y: use.y });
 			}
 		};
 		let ready: boolean;
@@ -206,6 +211,13 @@ class App {
 		if (this.overWhileLoading) race.finish(this.overWhileLoading);
 		if (online) this.net?.send({ t: 'loaded' });
 		else race.beginLights(0);
+	}
+
+	/** Use the powerup in hand: the item key, the gamepad button or the HUD slot. */
+	useItem(): void {
+		if (this.screen !== 'race' || this.paused) return;
+		this.race?.usePlayerItem();
+		(document.activeElement as HTMLElement | null)?.blur();
 	}
 
 	private say(text: string, seconds: number): void {
@@ -303,8 +315,8 @@ class App {
 
 	startOnline(): void {
 		saveSettings();
-		const { laps, bots, track } = settings;
-		this.net?.send({ t: 'start', laps, bots, track });
+		const { laps, bots, track, items } = settings;
+		this.net?.send({ t: 'start', laps, bots, track, items });
 	}
 
 	toLobby(): void {
@@ -339,6 +351,9 @@ class App {
 				return;
 			case 'lights':
 				this.race?.beginLights(msg.elapsed);
+				return;
+			case 'item':
+				this.race?.itemUsed(msg);
 				return;
 			case 'left':
 				if (this.loading) this.leftWhileLoading.push(msg.id);

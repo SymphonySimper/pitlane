@@ -43,7 +43,23 @@ export const GEAR_TOP = [0, 24, 35, 46, 56, 66, 76, 86, 97]; // m/s at the redli
 export const IDLE_RPM = 4000;
 export const REDLINE = 12000;
 export const INTERP_DELAY = 0.1;
-export const STATE_SIZE = 9; // floats in a network snapshot
+export const STATE_SIZE = 10; // floats in a network snapshot
+
+/** What powerups do to a car (see items.ts). A snapshot carries the ones that are on, as bits. */
+export const Effect = { BOOST: 0, SLIP: 1, BUBBLE: 2, AIR: 3, GIANT: 4, REEL: 5 } as const;
+export type Effect = (typeof Effect)[keyof typeof Effect];
+/** How long each lasts, in seconds. */
+export const EFFECT_TIME = [1.8, 1.1, 12, 0.9, 6, 3];
+export const BOOST_ACCEL = 28;
+export const BOOST_SPEED = 118; // no pushing beyond this
+export const REEL_ACCEL = 16;
+/** A slide: less grip and power, but the steering still works, so it costs time rather than the race. */
+export const SLIP_GRIP = 0.62;
+export const SLIP_POWER = 0.3;
+export const SLIP_DRAG = 18;
+/** Seconds a car can't slide again after a slide, or after a bubble took it. */
+export const SLIP_SAFE = 1.2;
+export const GIANT_SIZE = 1.6;
 
 /** Grip, and extra drag (deceleration per m/s, constant deceleration), per surface. */
 export const SURFACE_GRIP = [1.0, 1.0, 0.72, 0.6];

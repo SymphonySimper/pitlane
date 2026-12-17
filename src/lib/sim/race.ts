@@ -8,6 +8,7 @@
 import { AIDriver } from './ai.ts';
 import { Car, Driver } from './car.ts';
 import { MAX_CARS } from './config.ts';
+import { Item, Items, isItem, type ItemUse } from './items.ts';
 import { STATE_SIZE } from './physics.ts';
 import { clamp, moveToward, rand, wrap } from './math.ts';
 import type { RaceConfig } from './setup.ts';
@@ -21,6 +22,10 @@ export const SEND_INTERVAL = 1 / 30;
 export const SPLIT = 50;
 /** Seconds after the winner before the race is called. */
 export const FINISH_TIMEOUT = 45;
+/** Seconds between two items from the same car, at the least. Nobody can pick another up that fast. */
+const ITEM_INTERVAL = 1;
+/** Metres from where this machine sees a car that it can use an item. */
+const ITEM_RANGE = 80;
 
 export type ResultRow = {
 	name: string;
@@ -39,7 +44,9 @@ export interface RaceEvents {
 	lights?(lit: number): void;
 	go?(): void;
 	lap?(car: Car, lapTime: number): void;
-	sound?(name: 'light' | 'lap', pitch: number): void;
+	sound?(name: 'light' | 'lap' | 'pickup' | 'slip', pitch: number): void;
+	/** A car used an item. `local` ones have to be sent to the other machines. */
+	item?(use: ItemUse, local: boolean): void;
 	/** Host only: the race is decided. Send `classification` to everyone (and call `finish`). */
 	decided?(results: ResultRow[]): void;
 	over?(results: ResultRow[]): void;
@@ -93,6 +100,9 @@ export class Race {
 	paused = false;
 	events: RaceEvents;
 
+	/** Null in a race without powerups. */
+	readonly items: Items | null;
+
 	readonly ais = new Map<Car, AIDriver>();
 	private readonly humans = new Set<Car>();
 	private readonly me: number;
@@ -105,6 +115,8 @@ export class Race {
 	private winnerTime = -1;
 	private steer = 0;
 	private wrongWay = 0;
+	/** When each car last used an item, by this race's clock. */
+	private readonly lastItem: number[];
 
 	constructor(track: Track, config: RaceConfig, opts: RaceOptions) {
 		this.track = track;
@@ -137,6 +149,8 @@ export class Race {
 		});
 		this.player = player;
 		this.order = [...this.cars];
+		this.items = config.items ? new Items(track, this.cars, this.random) : null;
+		this.lastItem = this.cars.map(() => -Infinity);
 	}
 
 	isHuman(car: Car): boolean {
@@ -183,7 +197,11 @@ export class Race {
 		else if (this.phase !== Phase.LOADING) this.clock += dt;
 
 		this.controlPlayer(dt);
-		for (const [car, ai] of this.ais) if (!car.retired) ai.drive(dt, this.cars);
+		for (const [car, ai] of this.ais) {
+			if (car.retired) continue;
+			ai.drive(dt, this.cars, this.items);
+			if (this.items && ai.wantsToUse(dt, this.cars, this.items)) this.useItem(car);
+		}
 		this.slipstream();
 		const now = this.now();
 		for (const car of this.cars) {
@@ -192,6 +210,7 @@ export class Race {
 			else car.followSnapshots(now, dt);
 		}
 		this.contacts();
+		this.items?.tick(dt, this.order, this.pickedUp, this.slipped);
 		this.timingTick(dt);
 		this.rank();
 		if (this.host && this.phase === Phase.RACING) this.checkFinish();
@@ -235,6 +254,47 @@ export class Race {
 		return true;
 	}
 
+	private readonly pickedUp = (car: Car): void => {
+		if (car === this.player) this.events.sound?.('pickup', 1);
+	};
+
+	private readonly slipped = (car: Car): void => {
+		if (car === this.player) this.events.sound?.('slip', 1);
+	};
+
+	private useItem(car: Car): boolean {
+		if (!this.items || this.phase !== Phase.RACING) return false;
+		const use = this.items.use(car);
+		if (!use) return false;
+		this.items.apply(use);
+		this.events.item?.(use, true);
+		return true;
+	}
+
+	/** The player pressed the button. */
+	usePlayerItem(): boolean {
+		const p = this.player;
+		return !!p && p.driver === Driver.PLAYER && !this.paused && this.useItem(p);
+	}
+
+	/** Another machine's car used an item. */
+	itemUsed(use: ItemUse): void {
+		if (!this.items || !this.cars[use.car]) return;
+		this.items.apply(use);
+		this.events.item?.(use, false);
+	}
+
+	/** What a peer says its car used, checked. Null if it can't be true. */
+	checkItem(peer: number, item: unknown, x: unknown, y: unknown): ItemUse | null {
+		const car = this.cars.find((c) => c.authority === peer && !c.retired && !c.finished);
+		if (!car || !this.items || this.phase !== Phase.RACING) return null;
+		if (!isItem(item) || typeof x !== 'number' || typeof y !== 'number') return null;
+		if (!(Math.hypot(x - car.x, y - car.y) < ITEM_RANGE)) return null;
+		if (this.clock - this.lastItem[car.index]! < ITEM_INTERVAL) return null;
+		this.lastItem[car.index] = this.clock;
+		return { car: car.index, item, x, y };
+	}
+
 	private slipstream(): void {
 		const len = this.track.length;
 		for (const car of this.cars) {
@@ -253,13 +313,13 @@ export class Race {
 		const cars = this.cars;
 		for (let i = 0; i < cars.length; i++) {
 			const a = cars[i]!;
-			if (a.retired || a.ghost > 0) continue;
+			if (a.untouchable) continue;
 			for (let j = i + 1; j < cars.length; j++) {
 				const b = cars[j]!;
-				if (b.retired || b.ghost > 0 || !(a.isLocal || b.isLocal)) continue;
+				if (b.untouchable || !(a.isLocal || b.isLocal)) continue;
 				const dx = a.x - b.x;
 				const dy = a.y - b.y;
-				if (dx * dx + dy * dy < 36) Car.collide(a, b);
+				if (dx * dx + dy * dy < 64) Car.collide(a, b); // as far as two giants reach
 			}
 		}
 	}
@@ -309,6 +369,7 @@ export class Race {
 		if (t.laps >= this.laps) {
 			t.finish = at;
 			car.finished = true;
+			car.item = Item.NONE;
 			if (this.winnerTime < 0) this.winnerTime = at;
 			if (car === this.player) {
 				this.rank();

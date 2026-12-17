@@ -27,6 +27,7 @@ import {
 	type Player,
 	type ServerMessage
 } from '#lib/sim/protocol.ts';
+import type { ItemUse } from '#lib/sim/items.ts';
 import { Phase, Race, SEND_INTERVAL } from '#lib/sim/race.ts';
 import { onlineConfig } from '#lib/sim/setup.ts';
 import { loadTrack } from './tracks.ts';
@@ -119,8 +120,15 @@ export class Room {
 			case 'start':
 				// The leader can also restart a race that is on, but not twice while it loads.
 				if (id === this.leader && this.race?.phase !== Phase.LOADING)
-					this.start(Number(msg.laps), Number(msg.bots), msg.track);
+					this.start(Number(msg.laps), Number(msg.bots), msg.track, msg.items === true);
 				return;
+			case 'item': {
+				// A player using what they hold: only for their own car, in a race with powerups, once a second.
+				// `itemUsed` announces it to the others (see `announce` below).
+				const use = this.race?.checkItem(id, msg.item, msg.x, msg.y);
+				if (use) this.race!.itemUsed(use);
+				return;
+			}
 			case 'lobby':
 				if (id === this.leader && this.race) this.backToLobby();
 				return;
@@ -144,21 +152,36 @@ export class Room {
 
 	// --- Races ----------------------------------------------------------------
 
-	start(laps: number, bots: number, trackId: unknown): void {
+	start(laps: number, bots: number, trackId: unknown, items = false): void {
 		const track = loadTrack(isTrackId(trackId) ? trackId : (TRACK_IDS[0] as TrackId));
 		const players = [...this.members.values()].map((m) => m.player);
-		const config = onlineConfig({ players, laps, bots, track: track.id });
+		const config = onlineConfig({ players, laps, bots, track: track.id, items });
 		this.race = new Race(track, config, {
 			me: SERVER_PEER,
 			host: true,
 			now,
-			events: { decided: (results) => this.broadcast({ t: 'over', results }) }
+			events: {
+				decided: (results) => this.broadcast({ t: 'over', results }),
+				item: (use, local) => this.announce(use, local)
+			}
 		});
 		this.waited = 0;
 		for (const m of this.members.values()) m.loaded = false;
-		this.log(`Race: ${track.name}, ${config.laps} laps, ${config.entries.length} cars`);
+		const power = config.items ? ', powerups' : '';
+		this.log(`Race: ${track.name}, ${config.laps} laps, ${config.entries.length} cars${power}`);
 		this.roster();
 		this.broadcast({ t: 'start', config });
+	}
+
+	/**
+	 * Tell the other machines a car used an item. `local` ones were decided by the bots in this room, so
+	 * everyone hears of them; the rest came from a player who has already applied it to their own car.
+	 */
+	private announce(use: ItemUse, local: boolean): void {
+		const text = JSON.stringify({ t: 'item', ...use });
+		const from = local ? 0 : (this.race?.cars[use.car]?.authority ?? 0);
+		for (const [id, { ws }] of this.members)
+			if (id !== from && ws.readyState === ws.OPEN) ws.send(text);
 	}
 
 	private backToLobby(): void {

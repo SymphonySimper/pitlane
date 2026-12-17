@@ -111,7 +111,136 @@ def lap(_rng):
     return normalize([x + y for x, y in zip(a, b)], 0.4)
 
 
-SOUNDS = {"engine": engine, "rumble": rumble, "impact": impact, "light": light, "lap": lap}
+def pickup(_rng):
+    """Item box: three quick rising blips."""
+    out = []
+    for freq, dur in [(660, 0.07), (880, 0.07), (1320, 0.2)]:
+        out += beep(freq, dur, dur * 0.9, 0.8)
+    return normalize(out, 0.45)
+
+
+def boost(rng):
+    """A rocket whoosh: noise opening up through a filter, over a rising roar. 0.5 s."""
+    n = int(0.5 * SR)
+    y = 0.0
+    out = []
+    for i in range(n):
+        t = i / SR
+        env = min(t / 0.02, 1.0) * math.exp(-t * 3.4)
+        cut = 400.0 + 5200.0 * min(t / 0.45, 1.0)
+        y += (1.0 - math.exp(-TAU * cut / SR)) * (rng.uniform(-1, 1) - y)
+        sweep = TAU * (80 * t + 0.5 * 330 * t * t)
+        roar = math.sin(sweep) * 0.6 + math.sin(2 * sweep) * 0.25
+        out.append((y * 1.5 + roar * 0.7) * env)
+    return normalize(soft_clip(out, 1.2), 0.55)
+
+
+def splat(rng):
+    """A wet splat: a falling blip in a short splash of low noise. 0.32 s."""
+    n = int(0.32 * SR)
+    env = envelope(n, 0.002, 0.11)
+    y = 0.0
+    out = []
+    for i in range(n):
+        t = i / SR
+        phase = TAU * (110 * t + 90 * (1 - math.exp(-t * 9)) / 9)
+        y += (0.22 if t < 0.14 else 0.05) * (rng.uniform(-1, 1) - y)
+        out.append((math.sin(phase) * 0.7 + y * 2.2) * env[i])
+    return normalize(out, 0.5)
+
+
+def bubble(_rng):
+    """A bubble popping into place: a round rising bloop. 0.28 s."""
+    n = int(0.28 * SR)
+    env = envelope(n, 0.004, 0.13)
+    phase = 0.0
+    out = []
+    for i in range(n):
+        t = i / SR
+        phase += TAU * (300 + 950 * min(t / 0.14, 1.0) ** 0.7) / SR
+        out.append((math.sin(phase) + 0.25 * math.sin(2 * phase)) * env[i])
+    return normalize(out, 0.45)
+
+
+def boing(_rng):
+    """A spring: a twang that wobbles up and down in pitch. 0.45 s."""
+    n = int(0.45 * SR)
+    phase = 0.0
+    out = []
+    for i in range(n):
+        t = i / SR
+        f = 270 + 190 * math.sin(TAU * 11 * t) * math.exp(-t * 3.0) + 130 * math.exp(-t * 9)
+        phase += TAU * f / SR
+        env = min(t / 0.005, 1.0) * math.exp(-t * 6)
+        out.append((math.sin(phase) + 0.3 * math.sin(2 * phase)) * env)
+    return normalize(out, 0.5)
+
+
+def grow(_rng):
+    """Giant: a deep rising growl. 0.55 s."""
+    n = int(0.55 * SR)
+    phase = 0.0
+    out = []
+    for i in range(n):
+        t = i / SR
+        phase += TAU * (68 + 100 * min(t / 0.38, 1.0)) / SR
+        env = min(t / 0.03, 1.0) * (1.0 if t < 0.36 else math.exp(-(t - 0.36) * 11))
+        growl = 0.72 + 0.28 * math.sin(TAU * 29 * t)
+        s = math.sin(phase) + 0.4 * math.sin(2 * phase) + 0.2 * math.sin(3 * phase)
+        out.append(s * growl * env)
+    return normalize(soft_clip(out, 1.4), 0.5)
+
+
+def horn(_rng):
+    """A cartoon double honk. 0.4 s."""
+
+    def honk(freq, dur):
+        n = int(dur * SR)
+        env = envelope(n, 0.008, dur * 0.9)
+        return [
+            (math.sin(TAU * freq * i / SR) + 0.5 * math.sin(TAU * 2 * freq * i / SR) + 0.22 * math.sin(TAU * 3 * freq * i / SR)) * env[i]
+            for i in range(n)
+        ]
+
+    first = honk(392, 0.15)
+    second = honk(523, 0.2)
+    return normalize(soft_clip(first + [0.0] * int(0.05 * SR) + second, 1.3), 0.5)
+
+
+def reel(_rng):
+    """A plunger on a rubber band: a zip up, then a twang. 0.42 s."""
+    n = int(0.42 * SR)
+    phase = 0.0
+    out = []
+    for i in range(n):
+        t = i / SR
+        if t < 0.15:
+            f = 300 + 2200 * (t / 0.15) ** 1.5
+            env = min(t / 0.005, 1.0) * (1.0 - 0.2 * t / 0.15)
+        else:
+            u = t - 0.15
+            f = 240 + 90 * math.sin(TAU * 14 * u) * math.exp(-u * 6)
+            env = math.exp(-u * 7.5)
+        phase += TAU * f / SR
+        out.append(math.sin(phase) * env)
+    return normalize(out, 0.45)
+
+
+SOUNDS = {
+    "engine": engine,
+    "rumble": rumble,
+    "impact": impact,
+    "light": light,
+    "lap": lap,
+    "pickup": pickup,
+    "boost": boost,
+    "splat": splat,
+    "bubble": bubble,
+    "boing": boing,
+    "grow": grow,
+    "horn": horn,
+    "reel": reel,
+}
 
 
 def write(path, samples):

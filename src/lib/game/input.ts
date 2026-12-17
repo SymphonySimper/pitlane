@@ -4,7 +4,7 @@
 import { clamp } from '#lib/sim/math.ts';
 import type { PlayerInput } from '#lib/sim/race.ts';
 
-export type Action = 'camera' | 'respawn' | 'pause' | 'timing' | 'mute' | 'fullscreen';
+export type Action = 'camera' | 'respawn' | 'pause' | 'timing' | 'item' | 'mute' | 'fullscreen';
 
 const DRIVE: Record<string, 'left' | 'right' | 'throttle' | 'brake'> = {
 	KeyW: 'throttle',
@@ -20,6 +20,7 @@ const DRIVE: Record<string, 'left' | 'right' | 'throttle' | 'brake'> = {
 const ACTIONS: Record<string, Action> = {
 	KeyC: 'camera',
 	KeyR: 'respawn',
+	KeyE: 'item',
 	Escape: 'pause',
 	Tab: 'timing',
 	KeyM: 'mute',
@@ -27,6 +28,7 @@ const ACTIONS: Record<string, Action> = {
 };
 /** Standard gamepad mapping. */
 const PAD_ACTIONS: [number, Action][] = [
+	[1, 'item'],
 	[3, 'camera'],
 	[8, 'respawn'],
 	[9, 'pause'],

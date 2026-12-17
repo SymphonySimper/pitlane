@@ -71,6 +71,8 @@ export const PALETTE = {
   RoadSnow: [0.25, 0.27, 0.32, 1],
   RoadTropic: [0.32, 0.3, 0.28, 1],
   Sea: [0.1, 0.5, 0.7, 1],
+  ItemBox: [0.98, 0.68, 0.1, 1], // gift box paper
+  ItemRibbon: [0.86, 0.12, 0.1, 1], // its ribbon
 };
 
 export function material(name) {

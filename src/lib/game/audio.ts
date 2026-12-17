@@ -8,8 +8,24 @@ import { clamp, lerp, rand } from '#lib/sim/math.ts';
 import { loadSound } from './assets.ts';
 import type { CarAnim } from './carView.ts';
 
-const SOUNDS = ['engine', 'rumble', 'impact', 'light', 'lap'] as const;
+const SOUNDS = [
+	'engine',
+	'rumble',
+	'impact',
+	'light',
+	'lap',
+	'pickup',
+	'splat',
+	'boost',
+	'bubble',
+	'boing',
+	'grow',
+	'horn',
+	'reel'
+] as const;
 type Sound = (typeof SOUNDS)[number];
+/** The sounds played one at a time, by their file names. */
+export type OneShot = Exclude<Sound, 'engine' | 'rumble' | 'impact'>;
 /** engine.wav is a V6 at this speed. */
 const ENGINE_SAMPLE_RPM = 6000;
 /** Beyond this, an engine is silent. */
@@ -79,9 +95,9 @@ export class GameAudio {
 		else void this.ctx.resume();
 	}
 
-	/** One-shot, not positioned. */
-	play(name: 'light' | 'lap', pitch: number): void {
-		this.shot(name, db(-10), pitch, null);
+	/** One-shot: in the middle of the sound stage, or placed in the world at `at`. `gainDb` is its level. */
+	play(name: OneShot, pitch = 1, at: CarAnim | null = null, gainDb = -10): void {
+		this.shot(name, db(gainDb), pitch, at);
 	}
 
 	impact(strength: number, anim: CarAnim, followed: boolean): void {

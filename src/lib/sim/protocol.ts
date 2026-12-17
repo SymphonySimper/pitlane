@@ -2,6 +2,7 @@
 // Control messages are JSON text. Car snapshots are binary: a Float64 header [sender peer, sender time]
 // then Float32 [car index, Car.snapshot()...] repeated. Clients send 0 as the sender; the server fills it in.
 
+import type { Item, ItemUse } from './items.ts';
 import type { ResultRow } from './race.ts';
 import type { RaceConfig } from './setup.ts';
 
@@ -14,7 +15,8 @@ export const NEW_ROOM = 'new';
 
 export type ClientMessage =
 	| { t: 'hello'; name: string; team: number; room: string }
-	| { t: 'start'; laps: number; bots: number; track: string }
+	| { t: 'start'; laps: number; bots: number; track: string; items: boolean }
+	| { t: 'item'; item: Item; x: number; y: number }
 	| { t: 'lobby' }
 	| { t: 'loaded' };
 
@@ -24,6 +26,7 @@ export type ServerMessage =
 	| { t: 'roster'; players: Player[]; leader: number; racing: boolean }
 	| { t: 'start'; config: RaceConfig }
 	| { t: 'lights'; elapsed: number }
+	| ({ t: 'item' } & ItemUse)
 	| { t: 'left'; id: number }
 	| { t: 'over'; results: ResultRow[] }
 	| { t: 'toLobby' };

@@ -13,6 +13,11 @@ online races. Read `README.md` for how it plays and how the code is laid out.
   fixed tick, never the frame time.
 - Each player simulates their own car. The server (peer 1) runs the bots, times the race and decides when it
   is over. Everything a client sends is untrusted: check it in `server/room.ts` or `protocol.ts`.
+- Powerups work the same way: each machine decides what its own cars pick up and what hits them (boxes and
+  puddles are local, effects ride in snapshots as bits in `Car.snapshot`). Only using an item is announced
+  (`item` message, checked by `Race.checkItem` on the host, relayed by the room). Bots run on the server, so
+  their uses come from there. Rules and odds are in `sim/items.ts`, effect numbers in `sim/physics.ts`; hits
+  stay cheap (a slide, never a spin) and a race with powerups off must stay exactly as it was.
 - Rooms live in the server's memory only, and know nothing of each other. A code opens its room if nobody is
   in it yet, so links survive a restart. Keep it that way: there is no database.
 - Layout shifts are never allowed, not even by a pixel. Nothing may move or resize because something else
@@ -34,7 +39,9 @@ online races. Read `README.md` for how it plays and how the code is laid out.
   are playful places, not real circuits. Look at `just shots` after any visual change.
 - Everything in `static/` is generated. Edit `tools/`, then run `just models`, `just textures` or
   `just sfx`. A new track is an entry in `tools/baku/tracks.js`, its id in `sim/config.ts` and maybe a biome
-  in `game/biomes.ts`.
+  in `game/biomes.ts`. The item boxes are `tools/baku/items.js` (`"only": "items"` rebuilds just them).
+- GLSL `smoothstep(edge0, edge1, x)` needs `edge0 < edge1`; the other way round is undefined and some
+  drivers draw nothing.
 - Never play audio in test runs: start Chromium with `--mute-audio` or open the page with `?mute`. Keep
   sounds quiet (volume starts at 35%).
 - `?stats` shows the frame rate and exposes the app as `globalThis.pitlane`, which the e2e scripts use.

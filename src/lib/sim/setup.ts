@@ -5,8 +5,14 @@ import { clamp, rand } from './math.ts';
 
 /** One car on the grid. `peer` is the machine that drives it. */
 export type Entry = { peer: number; name: string; team: number; bot: boolean };
-/** `hold` is how long all five lights stay on, in seconds. The first entry has pole. */
-export type RaceConfig = { laps: number; hold: number; track: TrackId; entries: Entry[] };
+/** `hold` is how long all five lights stay on, in seconds. `items`: with powerups. The first entry has pole. */
+export type RaceConfig = {
+	laps: number;
+	hold: number;
+	track: TrackId;
+	items: boolean;
+	entries: Entry[];
+};
 
 /** Add up to `count` bots, in the colours nobody has yet while there are any. The host drives them. */
 function addBots(entries: Entry[], count: number, names: readonly string[]): void {
@@ -27,11 +33,13 @@ export function soloConfig(opts: {
 	laps: number;
 	bots: number;
 	track: TrackId;
+	items?: boolean;
 	player?: { name: string; team: number };
 }): RaceConfig {
 	const entries: Entry[] = opts.player ? [{ peer: SERVER_PEER, ...opts.player, bot: false }] : [];
 	addBots(entries, opts.bots, BOT_NAMES);
-	return { laps: opts.laps, hold: 1, track: opts.track, entries };
+	const { laps, track, items = false } = opts;
+	return { laps, hold: 1, track, items, entries };
 }
 
 /**
@@ -43,6 +51,7 @@ export function onlineConfig(opts: {
 	laps: number;
 	bots: number;
 	track: TrackId;
+	items?: boolean;
 	random?: () => number;
 }): RaceConfig {
 	const random = opts.random ?? Math.random;
@@ -60,6 +69,7 @@ export function onlineConfig(opts: {
 		laps: clamp(Math.round(opts.laps) || 3, 1, 50),
 		hold: rand(0.4, 2.6, random),
 		track: opts.track,
+		items: opts.items ?? false,
 		entries: ranked.map((r) => r.e)
 	};
 }

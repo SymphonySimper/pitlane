@@ -89,6 +89,33 @@ await Promise.all([a, b].map(racing));
 await Promise.all([drive(a), drive(b)]);
 step('green light for both');
 
+// Powerups: both have a slot in the HUD; what Ada uses reaches Bo through the server.
+assert.equal(await a.locator('.item').count(), 1);
+assert.equal(await b.locator('.item').count(), 1);
+const puddlesOnB = () =>
+	b.evaluate(() => (globalThis as any).pitlane.race.items.puddles.length as number);
+const before = await puddlesOnB();
+await a.evaluate(() => ((globalThis as any).pitlane.race.player.item = 2));
+await a.waitForFunction(() => (globalThis as any).pitlane.hud.item === 2);
+await a.keyboard.press('KeyE');
+await b.waitForFunction((n) => (globalThis as any).pitlane.race.items.puddles.length > n, before, {
+	timeout: 5000
+});
+await a.waitForTimeout(1100); // at most one item a second from the same car
+await a.evaluate(() => ((globalThis as any).pitlane.race.player.item = 1));
+await a.waitForFunction(() => (globalThis as any).pitlane.hud.item === 1);
+await a.keyboard.press('KeyE');
+await b.waitForFunction(
+	() => {
+		const car = (globalThis as any).pitlane.race.cars.find((c: any) => c.name === 'Ada');
+		return car?.has(0) ?? false; // boosting, as Bo sees it
+	},
+	undefined,
+	{ timeout: 5000 }
+);
+assert.equal(await a.evaluate(() => (globalThis as any).pitlane.race.player.item), 0);
+step('Ada used a puddle and a boost; Bo saw both');
+
 const c = await open(`room=${code}&name=Cy&team=5`, 1280, 720);
 await c.getByText('A race is on').waitFor();
 step('Cy came late and waits in the lobby');

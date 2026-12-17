@@ -103,6 +103,9 @@ for (const [w, h] of SIZES) {
 		);
 	for (const name of ['Fewer laps', 'More laps', 'Fewer bots', 'More bots'])
 		await steady(page, `${size} ${name}`, () => button(page, name).click());
+	const powerups = page.getByRole('switch', { name: /Powerups/ });
+	await steady(page, `${size} powerups off`, () => powerups.click());
+	await steady(page, `${size} powerups on`, () => powerups.click());
 	await steady(page, `${size} 50 laps`, () => page.getByLabel('Laps', { exact: true }).fill('50'));
 	await steady(page, `${size} 1 lap`, () => page.getByLabel('Laps', { exact: true }).fill('1'));
 	await steady(page, `${size} name`, () => page.getByLabel('Your name').fill('WWWWWWWWWWWWWWWW'));
@@ -147,13 +150,27 @@ for (const [w, h] of SIZES) {
 	await friend.context().close();
 	await shifts(page, `${size} menu`);
 
-	// A whole race with bots: lights, HUD, timing list, pause, results.
+	// A whole race with bots and powerups: lights, HUD, item slot, timing list, pause, results.
 	await button(page, 'Race the bots').click();
 	await page.waitForFunction(() => (globalThis as any).pitlane.screen === 'race');
 	await page.waitForTimeout(1000);
 	await shifts(page, `${size} race starts`);
 	await page.keyboard.down('KeyW');
-	await page.waitForTimeout(12000);
+	await page.waitForTimeout(5000);
+	// The powerup slot, through every item and the empty hand: its box must stay exactly where it is.
+	for (const item of [7, 5, 6, 4, 3, 2, 1, 0])
+		await steady(page, `${size} item ${item}`, async () => {
+			await page.evaluate((n) => ((globalThis as any).pitlane.race.player.item = n), item);
+			await page.waitForTimeout(160);
+		});
+	// Use one: the slot empties, the car boosts, nothing moves.
+	await steady(page, `${size} use item`, async () => {
+		await page.evaluate(() => ((globalThis as any).pitlane.race.player.item = 1));
+		await page.waitForTimeout(160);
+		await page.keyboard.press('KeyE');
+		await page.waitForTimeout(200);
+	});
+	await page.waitForTimeout(6600);
 	await page.keyboard.press('Tab');
 	await page.waitForTimeout(500);
 	await page.evaluate(() => (globalThis as any).shifts.splice(0)); // the list was asked to fold

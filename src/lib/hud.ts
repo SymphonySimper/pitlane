@@ -1,6 +1,7 @@
 // What the HUD shows, read from the race a few times a second.
 
 import type { Car } from '#lib/sim/car.ts';
+import { Item } from '#lib/sim/items.ts';
 import { IDLE_RPM, REDLINE } from '#lib/sim/physics.ts';
 import { Phase, type Race } from '#lib/sim/race.ts';
 import { clamp } from '#lib/sim/math.ts';
@@ -27,7 +28,10 @@ export const emptyHud = () => ({
 	gear: 'N',
 	revs: 0,
 	lights: 0,
-	spectating: ''
+	spectating: '',
+	/** The powerup in hand (Item.NONE for none), and whether this race has powerups to use. */
+	item: Item.NONE as Item,
+	items: false
 });
 
 /** Update `h` in place, so only what changed is drawn again. `car` is the one being followed. */
@@ -46,6 +50,8 @@ export function readHud(h: ReturnType<typeof emptyHud>, race: Race, car: Car): v
 	h.revs = clamp((car.rpm - IDLE_RPM) / (REDLINE - IDLE_RPM), 0, 1);
 	h.lights = race.lights;
 	h.spectating = race.player ? '' : car.name;
+	h.item = car.item;
+	h.items = race.items !== null && race.player !== null;
 }
 
 export function towerRows(race: Race, followed: Car): TowerRow[] {

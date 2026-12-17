@@ -8,6 +8,8 @@
 // Heading is the three.js rotation.y: forward is (-sin h, -cos h) on the (x, z) ground plane.
 
 import {
+	BOOST_ACCEL,
+	BOOST_SPEED,
 	BRAKE_ACCEL,
 	CONTACT_OFFSET,
 	CONTACT_RADIUS,
@@ -17,7 +19,10 @@ import {
 	DRIFT_RATE,
 	DRIFT_SPEED,
 	DRIFT_TURN,
+	EFFECT_TIME,
+	Effect,
 	GEAR_TOP,
+	GIANT_SIZE,
 	GRIP_MARGIN,
 	GRIP_RATE,
 	HALF_WIDTH,
@@ -27,9 +32,14 @@ import {
 	LIFT_TURN,
 	POWER,
 	REDLINE,
+	REEL_ACCEL,
 	REVERSE_ACCEL,
 	REVERSE_SPEED,
 	ROLLING,
+	SLIP_DRAG,
+	SLIP_GRIP,
+	SLIP_POWER,
+	SLIP_SAFE,
 	STATE_SIZE,
 	SUBSTEPS,
 	SURFACE_DRAG,
@@ -42,6 +52,7 @@ import {
 	maxYawRate
 } from './physics.ts';
 import { clamp, lerp, lerpAngle, moveToward, rotateToward, smooth, wrap } from './math.ts';
+import { Item } from './items.ts';
 import type { Track } from './track.ts';
 
 export const Driver = { PLAYER: 0, AI: 1, REMOTE: 2 } as const;
@@ -87,6 +98,15 @@ export class Car {
 	slipstream = 0;
 	/** Seconds without car contacts, after a respawn. */
 	ghost = 0;
+
+	/** The powerup in hand. Only known on the machine that simulates the car. */
+	item: Item = Item.NONE;
+	/** Seconds left of each Effect. */
+	readonly effects = EFFECT_TIME.map(() => 0);
+	/** The car this one's plunger is stuck to. */
+	reelTo: Car | null = null;
+	/** Seconds it can't slide again. */
+	private safe = 0;
 
 	trackIndex = -1;
 	/** Metres from the start line. */
@@ -144,6 +164,28 @@ export class Car {
 		return this.velX * this.leftX + this.velY * this.leftY;
 	}
 
+	has(effect: Effect): boolean {
+		return this.effects[effect]! > 0;
+	}
+	get size(): number {
+		return this.has(Effect.GIANT) ? GIANT_SIZE : 1;
+	}
+	/** Other cars drive right through it. */
+	get untouchable(): boolean {
+		return this.retired || this.ghost > 0 || this.has(Effect.AIR);
+	}
+
+	/** Slide for a moment, unless something saves the car from it. Says whether it slides. */
+	slip(seconds = EFFECT_TIME[Effect.SLIP]!): boolean {
+		if (this.safe > 0 || this.ghost > 0 || this.has(Effect.AIR) || this.has(Effect.GIANT))
+			return false;
+		const saved = this.has(Effect.BUBBLE);
+		if (saved) this.effects[Effect.BUBBLE] = 0;
+		else this.effects[Effect.SLIP] = seconds;
+		this.safe = SLIP_SAFE + (saved ? 0 : seconds);
+		return !saved;
+	}
+
 	/** Place the car (grid slot or respawn) at rest. */
 	place(x: number, y: number, dirX: number, dirY: number): void {
 		this.x = x;
@@ -151,6 +193,8 @@ export class Car {
 		this.heading = Math.atan2(-dirX, -dirY);
 		this.velX = this.velY = this.yawRate = this.drift = 0;
 		this.drifting = false;
+		this.effects.fill(0);
+		this.reelTo = null;
 		this.trackIndex = this.track.locate(x, y);
 		this.updateTrackPosition();
 	}
@@ -169,6 +213,9 @@ export class Car {
 
 	simulate(dt: number): void {
 		this.ghost = Math.max(this.ghost - dt, 0);
+		this.safe = Math.max(this.safe - dt, 0);
+		for (let e = 0; e < this.effects.length; e++)
+			this.effects[e] = Math.max(this.effects[e]! - dt, 0);
 		const h = dt / SUBSTEPS;
 		for (let k = 0; k < SUBSTEPS; k++) {
 			this.step(h);
@@ -183,17 +230,24 @@ export class Car {
 		let vy = this.sideSpeed();
 		const avx = Math.abs(vx);
 
-		// Grip and drag from the surface under each side of the car.
+		const boost = this.has(Effect.BOOST);
+		const slipping = this.has(Effect.SLIP);
+
+		// Grip and drag from the surface under each side of the car. Some powerups drive over anything.
+		const flying = boost || this.has(Effect.AIR) || this.has(Effect.GIANT);
 		let grip = 0;
 		let dragLin = 0;
 		let dragConst = 0;
 		for (const side of [-0.9, 0.9]) {
-			const surf = this.track.surfaceAt(this.trackIndex, this.lateral + side);
+			const surf = flying
+				? Surface.ASPHALT
+				: this.track.surfaceAt(this.trackIndex, this.lateral + side);
 			grip += SURFACE_GRIP[surf]! * 0.5;
 			const d = SURFACE_DRAG[surf]!;
 			dragLin += d[0] * 0.5;
 			dragConst += d[1] * 0.5;
 		}
+		if (slipping) grip *= SLIP_GRIP;
 
 		// Brake in a corner to start a drift. It holds while you steer, and straightening up ends it.
 		const turning = Math.abs(this.steer);
@@ -212,6 +266,9 @@ export class Car {
 		} else {
 			accel = this.throttle * Math.min(POWER / Math.max(vx, 8), LAUNCH_ACCEL) * Math.sqrt(grip);
 			braking = this.brake * BRAKE_ACCEL * grip * (1 - 0.6 * drift);
+			if (slipping) accel = accel * SLIP_POWER - SLIP_DRAG * clamp(vx / 20, 0, 1);
+			else if (vx < BOOST_SPEED && this.brake < 0.2)
+				accel += boost ? BOOST_ACCEL : this.has(Effect.REEL) ? REEL_ACCEL : 0;
 		}
 		accel -= DRAG * (1 - 0.35 * this.slipstream) * vx * avx;
 		accel -= dragLin * vx + (ROLLING * (1 - this.throttle) + dragConst) * clamp(vx * 0.5, -1, 1);
@@ -325,10 +382,15 @@ export class Car {
 		this.heading = rotateToward(this.heading, Math.atan2(-ax, -ay), WALL_PIVOT * dt);
 	}
 
-	/** Contact between two cars: two circles each. Only cars simulated here move. */
+	/** Contact between two cars: two circles each. Only cars simulated here move, and a giant barely does. */
 	static collide(a: Car, b: Car): void {
-		for (const oa of [CONTACT_OFFSET, -CONTACT_OFFSET]) {
-			for (const ob of [CONTACT_OFFSET, -CONTACT_OFFSET]) {
+		const reach = CONTACT_RADIUS * (a.size + b.size);
+		const weigh = (car: Car, other: Car): number =>
+			car.size > other.size ? 0.1 : car.size < other.size ? 1.6 : 1;
+		const [wa, wb] = [weigh(a, b), weigh(b, a)];
+		const half = a.isLocal && b.isLocal ? 0.5 : 1;
+		for (let oa = CONTACT_OFFSET * a.size, i = 0; i < 2; i++, oa = -oa) {
+			for (let ob = CONTACT_OFFSET * b.size, k = 0; k < 2; k++, ob = -ob) {
 				const cax = a.x + a.fwdX * oa;
 				const cay = a.y + a.fwdY * oa;
 				const cbx = b.x + b.fwdX * ob;
@@ -336,17 +398,14 @@ export class Car {
 				const gx = cax - cbx;
 				const gy = cay - cby;
 				const dist = Math.hypot(gx, gy);
-				if (dist >= CONTACT_RADIUS * 2 || dist < 1e-4) continue;
+				if (dist >= reach || dist < 1e-4) continue;
 				const nx = gx / dist;
 				const ny = gy / dist;
-				const depth = CONTACT_RADIUS * 2 - dist;
-				const share = a.isLocal && b.isLocal ? 0.5 : 1;
+				const depth = (reach - dist) * half;
 				const closing = (a.velX - b.velX) * nx + (a.velY - b.velY) * ny;
 				const j = closing < 0 ? -1.3 * closing * 0.5 : 0;
-				if (a.isLocal)
-					a.push(nx * depth * share, ny * depth * share, nx * j, ny * j, cax - a.x, cay - a.y);
-				if (b.isLocal)
-					b.push(-nx * depth * share, -ny * depth * share, -nx * j, -ny * j, cbx - b.x, cby - b.y);
+				if (a.isLocal) a.push(nx * wa, ny * wa, depth, j, cax - a.x, cay - a.y);
+				if (b.isLocal) b.push(-nx * wb, -ny * wb, depth, j, cbx - b.x, cby - b.y);
 				if (closing < -3) {
 					a.listener?.impact(-closing);
 					b.listener?.impact(-closing);
@@ -355,9 +414,12 @@ export class Car {
 		}
 	}
 
-	private push(ox: number, oy: number, ix: number, iy: number, armX: number, armY: number): void {
-		this.x += ox;
-		this.y += oy;
+	/** Move `out` metres along (nx, ny) with a knock of `j` m/s, at (armX, armY) from the middle. */
+	private push(nx: number, ny: number, out: number, j: number, armX: number, armY: number): void {
+		this.x += nx * out;
+		this.y += ny * out;
+		const ix = nx * j;
+		const iy = ny * j;
 		this.velX += ix;
 		this.velY += iy;
 		// A knock at the nose or tail turns the car a little; the steering takes over again at once.
@@ -385,6 +447,9 @@ export class Car {
 		out[at + 6] = this.steer;
 		out[at + 7] = this.throttle;
 		out[at + 8] = this.distance;
+		let on = 0;
+		for (let e = 0; e < this.effects.length; e++) if (this.effects[e]! > 0) on |= 1 << e;
+		out[at + 9] = on;
 		return out;
 	}
 
@@ -415,11 +480,13 @@ export class Car {
 		const a = snaps[0]!;
 		const b = snaps[1];
 		const sa = a.state;
+		let on: number;
 		if (b && renderTime >= a.time) {
 			const sb = b.state;
 			const t = clamp((renderTime - a.time) / Math.max(b.time - a.time, 1e-4), 0, 1);
 			if (t >= 1) {
 				this.extrapolate(sb, Math.min(renderTime - b.time, 0.25));
+				on = sb[9]!;
 			} else {
 				this.x = lerp(sa[0]!, sb[0]!, t);
 				this.y = lerp(sa[1]!, sb[1]!, t);
@@ -430,9 +497,20 @@ export class Car {
 				this.steer = lerp(sa[6]!, sb[6]!, t);
 				this.throttle = lerp(sa[7]!, sb[7]!, t);
 				this.distance = lerp(sa[8]!, sb[8]!, t);
+				on = sa[9]!;
 			}
 		} else {
 			this.extrapolate(sa, clamp(renderTime - a.time, 0, 0.25));
+			on = sa[9]!;
+		}
+		// Its own machine says when an effect starts and ends. In between, count down along with it.
+		for (let e = 0; e < this.effects.length; e++) {
+			const left = this.effects[e]!;
+			this.effects[e] = !((on >> e) & 1)
+				? 0
+				: left > 0
+					? Math.max(left - dt, 1e-3)
+					: EFFECT_TIME[e]!;
 		}
 		const tr = this.track;
 		this.trackIndex = tr.locate(this.x, this.y, this.trackIndex);

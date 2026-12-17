@@ -7,14 +7,16 @@
 import * as THREE from 'three';
 import { TICK, type TrackId } from '#lib/sim/config.ts';
 import { Car, Driver } from '#lib/sim/car.ts';
+import { Item, type Items } from '#lib/sim/items.ts';
 import { Phase, Race, SEND_INTERVAL, type RaceEvents } from '#lib/sim/race.ts';
 import type { RaceConfig } from '#lib/sim/setup.ts';
 import { Track } from '#lib/sim/track.ts';
 import { loadCircuit, loadGLB } from './assets.ts';
-import { GameAudio } from './audio.ts';
+import { GameAudio, type OneShot } from './audio.ts';
 import { ChaseCamera, View } from './camera.ts';
 import { CarsView } from './carView.ts';
 import { Input, type Action } from './input.ts';
+import { ItemsView } from './itemsView.ts';
 import { time } from './materials.ts';
 import { Particles } from './particles.ts';
 import { TrackView } from './trackView.ts';
@@ -53,6 +55,20 @@ type View3D = {
 	track: TrackView;
 	cars: CarsView;
 	particles: Particles;
+	/** Gift boxes, puddles and the rest; null in a race without powerups. */
+	items: ItemsView | null;
+};
+
+/** The sound each item makes when it is used. */
+const ITEM_SOUND: Record<Item, OneShot> = {
+	[Item.NONE]: 'pickup',
+	[Item.BOOST]: 'boost',
+	[Item.PUDDLE]: 'splat',
+	[Item.BUBBLE]: 'bubble',
+	[Item.SPRING]: 'boing',
+	[Item.GIANT]: 'grow',
+	[Item.HORN]: 'horn',
+	[Item.PLUNGER]: 'reel'
 };
 
 export class Engine {
@@ -190,6 +206,7 @@ export class Engine {
 		this.view = null;
 		if (!v) return;
 		v.cars.dispose();
+		v.items?.dispose();
 		v.world.sun.shadow.map?.dispose();
 		v.scene.traverse((n) => {
 			if (n instanceof THREE.InstancedMesh) n.dispose();
@@ -200,22 +217,30 @@ export class Engine {
 		id: TrackId,
 		cars: Car[],
 		labels: boolean,
-		gen: number
+		gen: number,
+		items: Items | null
 	): Promise<View3D | null> {
-		const [track, model] = await Promise.all([TrackView.load(id), loadGLB('/models/car.glb')]);
+		const [track, model, itemModel] = await Promise.all([
+			TrackView.load(id),
+			loadGLB('/models/car.glb'),
+			items ? loadGLB('/models/items.glb') : null
+		]);
 		if (gen !== this.generation) return null;
 		const scene = new THREE.Scene();
 		const world = new World((await loadCircuit(id)).biome);
 		world.apply(scene);
 		world.sun.castShadow = this.quality !== 'low';
+		const carsView = new CarsView(model.scene, cars, labels);
 		const view: View3D = {
 			scene,
 			world,
 			track,
-			cars: new CarsView(model.scene, cars, labels),
-			particles: new Particles()
+			cars: carsView,
+			particles: new Particles(),
+			items: items && itemModel ? new ItemsView(itemModel.scene, items, carsView.anims) : null
 		};
 		scene.add(track.group, view.cars.group, view.particles.group);
+		if (view.items) scene.add(view.items.group);
 		return view;
 	}
 
@@ -231,7 +256,7 @@ export class Engine {
 			car.place(slot.pos.x, slot.pos.y, slot.dir.x, slot.dir.y);
 			return car;
 		});
-		const view = await this.build(id, cars, false, gen);
+		const view = await this.build(id, cars, false, gen, null);
 		if (!view || gen !== this.generation) return;
 		await this.renderer.compileAsync(view.scene, this.menuCamera);
 		if (gen !== this.generation) return;
@@ -259,10 +284,23 @@ export class Engine {
 					view?.track.setLights(lit);
 					events.lights?.(lit);
 				},
-				sound: (name, pitch) => this.audio.play(name, pitch)
+				sound: (name, pitch) =>
+					this.audio.play(
+						name === 'slip' ? 'splat' : name,
+						pitch,
+						null,
+						name === 'slip' ? -7 : -10
+					),
+				item: (use, local) => {
+					// Your own item is heard from the driver's seat; everyone else's from their car.
+					const anim = view?.cars.anims[use.car] ?? null;
+					const mine = anim !== null && anim.car === this.followed();
+					this.audio.play(ITEM_SOUND[use.item], 1, mine ? null : anim, mine ? -5 : -7);
+					events.item?.(use, local);
+				}
 			}
 		});
-		view = await this.build(config.track, race.cars, true, gen);
+		view = await this.build(config.track, race.cars, true, gen, race.items);
 		if (!view || gen !== this.generation) return false;
 		for (const a of view.cars.anims)
 			a.onImpact = (strength) => {
@@ -317,6 +355,7 @@ export class Engine {
 			const alpha = this.acc / TICK;
 			const car = this.followed()!;
 			view.cars.pose(alpha, car, this.chase.view === View.COCKPIT);
+			if (!this.frozen) view.items?.update(dt, view.particles);
 			const anim = view.cars.anims[car.index]!;
 			this.chase.follow(anim);
 			if (!this.frozen) this.chase.update(dt);

@@ -69,7 +69,9 @@ const FLAT: Record<string, [number, boolean]> = {
 	Snowbank: [0xeef3ff, false],
 	Bamboo: [0xd2b064, false],
 	BambooDark: [0x9a7838, false],
-	Ice: [0xaee0f2, true]
+	Ice: [0xaee0f2, true],
+	ItemBox: [0xffc02e, false],
+	ItemRibbon: [0xe8392b, false]
 };
 
 /** Materials that never cast shadows (flat ground and far scenery receive them only). */

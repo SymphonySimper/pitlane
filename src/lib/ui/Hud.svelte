@@ -1,9 +1,22 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
 	import { teamColor } from '#lib/sim/config.ts';
+	import { ITEM_NAMES } from '#lib/sim/items.ts';
 	import { Phase, formatTime } from '#lib/sim/race.ts';
 	import Digits from './Digits.svelte';
+	import ItemIcon from './ItemIcon.svelte';
 	import MiniMap from './MiniMap.svelte';
+
+	/** One line on what each powerup does, under its name in the slot. */
+	const HINTS: Record<number, string> = {
+		1: 'A burst of speed',
+		2: 'Drop behind you',
+		3: 'Blocks one hit',
+		4: 'Hop over trouble',
+		5: 'Big and mighty',
+		6: 'Honk cars aside',
+		7: 'Hook the car ahead'
+	};
 
 	const hud = $derived(app.hud);
 	/** The results list says it all, and better. */
@@ -47,6 +60,25 @@
 	<span class="revs"><i style:transform="scaleX({hud.revs})"></i></span>
 </div>
 
+<!-- The powerup in hand. Always the same size, whatever it says, and only there in a race with powerups. -->
+{#if hud.items}
+	<div class="item" class:held={hud.item !== 0} data-item={hud.item}>
+		<span class="icon"><ItemIcon item={hud.item} /></span>
+		<span class="what">
+			<strong>{hud.item ? ITEM_NAMES[hud.item] : 'No item'}</strong>
+			<small>{hud.item ? HINTS[hud.item] : 'Drive into a box'}</small>
+		</span>
+		<button
+			type="button"
+			disabled={hud.item === 0}
+			aria-label="Use {hud.item ? ITEM_NAMES[hud.item] : 'item'}"
+			onclick={() => app.useItem()}
+		>
+			<kbd>E</kbd>
+		</button>
+	</div>
+{/if}
+
 {#if hud.phase === Phase.LIGHTS}
 	<div class="lights" aria-hidden="true">
 		{#each { length: 5 }, k}<i class:on={k < hud.lights}></i>{/each}
@@ -68,7 +100,8 @@
 <style>
 	.tower,
 	.times,
-	.dash {
+	.dash,
+	.item {
 		position: fixed;
 		padding: 0.6rem 0.8rem;
 		border-radius: 1rem;
@@ -192,6 +225,108 @@
 		height: 100%;
 		transform-origin: left;
 		background: linear-gradient(90deg, #2fbf4a, #ffcc1a 60%, var(--red));
+	}
+
+	.item {
+		right: 1rem;
+		bottom: 7.4rem; /* clears the dash, whose height never changes */
+		display: grid;
+		grid-template-columns: 2.5rem minmax(0, 1fr) 2.2rem;
+		align-items: center;
+		gap: 0.6rem;
+		width: 14.5rem;
+		height: 4.3rem;
+		pointer-events: none;
+	}
+
+	.item .icon {
+		width: 2.5rem;
+		height: 2.5rem;
+		padding: 0.3rem;
+		border-radius: 0.7rem;
+		background: var(--field);
+		color: #8f98ad;
+	}
+
+	.item .what {
+		display: grid;
+		gap: 0.05rem;
+		min-width: 0;
+	}
+
+	.item strong {
+		font-size: 1.2rem;
+		font-weight: 600;
+		line-height: 1.15;
+		color: var(--soft);
+	}
+
+	.item small {
+		overflow: hidden;
+		font-size: 0.78rem;
+		line-height: 1.2;
+		color: var(--soft);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.item.held {
+		box-shadow: inset 0 0 0 2px rgb(255 216 77 / 0.7);
+	}
+
+	.item.held strong {
+		color: var(--ink);
+	}
+
+	.item.held .icon {
+		background: rgb(255 255 255 / 0.16);
+		color: var(--ink);
+	}
+
+	.item[data-item='1'] .icon {
+		color: #ffb02e;
+	}
+
+	.item[data-item='2'] .icon {
+		color: #6cc6ff;
+	}
+
+	.item[data-item='3'] .icon {
+		color: #9fe8ff;
+	}
+
+	.item[data-item='4'] .icon {
+		color: #7ee081;
+	}
+
+	.item[data-item='5'] .icon {
+		color: #c79bff;
+	}
+
+	.item[data-item='6'] .icon {
+		color: #ff7a6e;
+	}
+
+	.item[data-item='7'] .icon {
+		color: #ff8fb3;
+	}
+
+	.item button {
+		display: grid;
+		place-items: center;
+		width: 2.2rem;
+		height: 2.2rem;
+		padding: 0;
+		pointer-events: auto;
+	}
+
+	.item kbd {
+		font: inherit;
+		font-weight: 700;
+	}
+
+	.item button:disabled {
+		opacity: 0.35;
 	}
 
 	.lights {

@@ -83,7 +83,7 @@ describe('rooms', () => {
 	it('lets only the leader start, and passes the lead on', () => {
 		const a = join('AAAA');
 		const b = join('AAAA');
-		const start = { t: 'start', laps: 1, bots: 0, track: 'snow' } as const;
+		const start = { t: 'start', laps: 1, bots: 0, track: 'snow', items: false } as const;
 		b.room.onMessage(b.id, start);
 		expect(b.room.race).toBeNull();
 		rooms.leave(a.id, a.room);
@@ -96,7 +96,7 @@ describe('rooms', () => {
 	it('keeps races apart', () => {
 		const [a, b] = [join('AAAA'), join('AAAA')];
 		const [c, d] = [join('BBBB'), join('BBBB')];
-		a.room.onMessage(a.id, { t: 'start', laps: 1, bots: 2, track: 'meadow' });
+		a.room.onMessage(a.id, { t: 'start', laps: 1, bots: 2, track: 'meadow', items: false });
 		for (const p of [a, b]) p.room.onMessage(p.id, { t: 'loaded' });
 		for (let k = 0; k < TICK_RATE * 9; k++) rooms.step();
 		expect(a.room.race!.phase).toBe(Phase.RACING);
@@ -116,7 +116,7 @@ describe('rooms', () => {
 	it('does not wait for ever for a player who never loads', () => {
 		const a = join('AAAA');
 		join('AAAA');
-		a.room.onMessage(a.id, { t: 'start', laps: 1, bots: 0, track: 'meadow' });
+		a.room.onMessage(a.id, { t: 'start', laps: 1, bots: 0, track: 'meadow', items: false });
 		a.room.onMessage(a.id, { t: 'loaded' });
 		for (let k = 0; k < TICK_RATE * 14; k++) rooms.step();
 		expect(a.room.race!.phase).toBe(Phase.LOADING);
@@ -124,9 +124,77 @@ describe('rooms', () => {
 		expect(a.room.race!.phase).toBe(Phase.LIGHTS);
 	});
 
+	it('starts with powerups only when the leader asks for them', () => {
+		const a = join('AAAA');
+		join('AAAA');
+		a.room.onMessage(a.id, { t: 'start', laps: 1, bots: 0, track: 'snow', items: false });
+		expect(a.ws.last('start').config.items).toBe(false);
+		expect(a.room.race!.items).toBeNull();
+
+		const c = join('BBBB');
+		join('BBBB');
+		c.room.onMessage(c.id, { t: 'start', laps: 1, bots: 2, track: 'meadow', items: true });
+		expect(c.ws.last('start').config.items).toBe(true);
+		expect(c.room.race!.items!.boxes.length).toBeGreaterThan(0);
+
+		// Anything but a plain true counts as no.
+		const e = join('CCCC');
+		e.room.onMessage(e.id, {
+			t: 'start',
+			laps: 1,
+			bots: 0,
+			track: 'snow',
+			items: 'yes' as unknown as boolean
+		});
+		expect(e.room.race!.items).toBeNull();
+	});
+
+	it('passes item uses to the other players, never back to the sender, and drops what cannot be true', () => {
+		const [a, b, c] = [join('AAAA'), join('AAAA'), join('AAAA')];
+		a.room.onMessage(a.id, { t: 'start', laps: 1, bots: 1, track: 'meadow', items: true });
+		for (const p of [a, b, c]) p.room.onMessage(p.id, { t: 'loaded' });
+		// A use before the green light is ignored.
+		a.room.onMessage(b.id, { t: 'item', item: 6, x: 0, y: 0 });
+		for (let k = 0; k < TICK_RATE * 9; k++) rooms.step();
+		const race = a.room.race!;
+		expect(race.phase).toBe(Phase.RACING);
+		const bCar = race.cars.find((car) => car.authority === b.id)!;
+		const cCar = race.cars.find((car) => car.authority === c.id)!;
+		const bot = race.cars.find((car) => race.ais.has(car))!;
+		const items = (p: typeof a) => p.ws.messages.filter((m) => m.t === 'item');
+		expect(items(a)).toHaveLength(0);
+
+		// A made-up item, a point far from the sender's own car, or a non-number: not believed.
+		for (const bad of [
+			{ item: 99, x: cCar.x, y: cCar.y },
+			{ item: 0, x: cCar.x, y: cCar.y },
+			{ item: 6, x: cCar.x + 500, y: cCar.y },
+			{ item: 6, x: NaN, y: cCar.y }
+		])
+			a.room.onMessage(c.id, { t: 'item', ...bad } as any);
+		expect(items(a)).toHaveLength(0);
+
+		a.room.onMessage(b.id, { t: 'item', item: 6, x: bCar.x, y: bCar.y });
+		expect(items(b)).toHaveLength(0); // the sender applied it already
+		expect(items(a)).toHaveLength(1);
+		expect(items(c)).toHaveLength(1);
+		expect(items(a)[0]).toMatchObject({ t: 'item', car: bCar.index, item: 6 });
+		// Again at once: too fast.
+		a.room.onMessage(b.id, { t: 'item', item: 6, x: bCar.x, y: bCar.y });
+		expect(items(a)).toHaveLength(1);
+
+		// Bot uses are the server's own: everyone hears them.
+		const fromBot = (p: typeof a) =>
+			items(p).filter((m) => m.t === 'item' && m.car === bot.index).length;
+		for (let k = 0; k < TICK_RATE * 60 && fromBot(a) === 0; k++) rooms.step();
+		expect(fromBot(a)).toBeGreaterThan(0);
+		expect(fromBot(b)).toBe(fromBot(a));
+		expect(fromBot(c)).toBe(fromBot(a));
+	});
+
 	it('goes back to the lobby half a minute after a race', () => {
 		const a = join('AAAA');
-		a.room.onMessage(a.id, { t: 'start', laps: 1, bots: 1, track: 'desert' });
+		a.room.onMessage(a.id, { t: 'start', laps: 1, bots: 1, track: 'desert', items: false });
 		a.room.onMessage(a.id, { t: 'loaded' });
 		// The player never moves, so the race is called a while after the bot finishes.
 		for (let k = 0; k < TICK_RATE * 200 && a.room.race!.phase !== Phase.OVER; k++) rooms.step();
