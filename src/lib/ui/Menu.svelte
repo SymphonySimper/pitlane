@@ -69,12 +69,16 @@
 	/** Cut the live canvas to the big panel's shape, so the real track shows through it. */
 	function placeCanvas(l: ComicLayout, s: { x: number; y: number; s: number }) {
 		if (typeof document === 'undefined') return;
-		const box = l.splashBox;
 		const root = document.documentElement.style;
-		root.setProperty('--comic-splash-x', `${s.x + box.x * s.s}px`);
-		root.setProperty('--comic-splash-y', `${s.y + box.y * s.s}px`);
-		root.setProperty('--comic-splash-w', `${box.w * s.s}px`);
-		root.setProperty('--comic-splash-h', `${box.h * s.s}px`);
+		// The menu scene is the same camera crop as the mock-up: it is laid out over the stage, then
+		// clipped by the canvas CSS to the splash panel's polygon.
+		const scene = l.phone
+			? { x: -28, y: -13, w: 509, h: 237.5 }
+			: { x: -6, y: -8, w: 1120, h: 672 };
+		root.setProperty('--comic-splash-x', `${s.x + scene.x * s.s}px`);
+		root.setProperty('--comic-splash-y', `${s.y + scene.y * s.s}px`);
+		root.setProperty('--comic-splash-w', `${scene.w * s.s}px`);
+		root.setProperty('--comic-splash-h', `${scene.h * s.s}px`);
 		const points = l.splash
 			.map(([px, py]) => `${(s.x + px * s.s).toFixed(2)}px ${(s.y + py * s.s).toFixed(2)}px`)
 			.join(', ');
@@ -84,8 +88,8 @@
 			? [
 					[-9, -9],
 					[453, -9],
-					[434, 183.3],
-					[430, 298],
+					[438, 183],
+					[441, 298],
 					[-9, 298]
 				]
 			: [
@@ -126,7 +130,7 @@
 
 	const status = $derived.by(() => {
 		if (app.connecting) return 'Connecting…';
-		if (!app.online) return 'Bouncy cartoon racing with your friends';
+		if (!app.online) return '';
 		if (app.serverRacing) return "A race is on. You'll be on the grid for the next one.";
 		if (app.isLeader) return 'You lead! Copy the link, then start when everyone is in.';
 		return `Waiting for ${app.leaderName} to start the race.`;
@@ -140,7 +144,8 @@
 				track: settings.track,
 				team: settings.team,
 				room: app.room || 'Open',
-				leaderName: app.leaderName
+				leaderName: app.leaderName,
+				bubble: Boolean(app.notice || status)
 			},
 			L
 		)

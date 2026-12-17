@@ -13,6 +13,8 @@ export type ComicOpts = {
 	team: number;
 	room: string;
 	leaderName: string;
+	/** Whether there is a status or notice to say. The solo tagline no longer draws a bubble. */
+	bubble: boolean;
 };
 
 export type Pt = [number, number];
@@ -809,11 +811,13 @@ export function comicArt(o: ComicOpts, L: ComicLayout): string {
 		});
 	}
 
-	// What the driver says, and the tab over the tracks.
-	const tail = phone
-		? 'M262 92C252 78 220 72 154 72S48 76 46 98 70 124 154 124 244 121 256 111L276 99Z'
-		: 'M690 196C640 184 634 162 634 146 634 104 690 94 826 94S1018 104 1018 146 962 198 826 198C780 198 752 197 734 203L662 262Z';
-	out += `<path d="${tail}" transform="translate(${phone ? '2 3' : '5 7'})" fill="${INK}" stroke="${INK}" stroke-width="${phone ? 2.5 : 4}" stroke-linejoin="round"/><path d="${tail}" fill="#fffdf6" stroke="${INK}" stroke-width="${phone ? 2.5 : 4}" stroke-linejoin="round"/>`;
+	// What the driver says when there is something to say, and the tab over the tracks.
+	if (o.bubble) {
+		const tail = phone
+			? 'M262 92C252 78 220 72 154 72S48 76 46 98 70 124 154 124 244 121 256 111L276 99Z'
+			: 'M690 196C640 184 634 162 634 146 634 104 690 94 826 94S1018 104 1018 146 962 198 826 198C780 198 752 197 734 203L662 262Z';
+		out += `<path d="${tail}" transform="translate(${phone ? '2 3' : '5 7'})" fill="${INK}" stroke="${INK}" stroke-width="${phone ? 2.5 : 4}" stroke-linejoin="round"/><path d="${tail}" fill="#fffdf6" stroke="${INK}" stroke-width="${phone ? 2.5 : 4}" stroke-linejoin="round"/>`;
+	}
 	if (!phone) {
 		const tab = locked ? `${fit(`${o.leaderName} picks the race`, 21, 170)}` : 'Pick a track';
 		out += caption(36, 541, 218, 36, tab, 21, '#e63036', -2).replace(

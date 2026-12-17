@@ -156,11 +156,14 @@ The home page (`Menu.svelte`, `comicArt.ts`) is one page of a race comic drawn o
 844×390 on touch), scaled to fit the window and kept inside `env(safe-area-inset-*)`.
 
 - **The live track is the big panel.** The canvas keeps the full window box and is clipped to the panel's
-  polygon; the engine renders the menu scene into that rectangle with a matching camera aspect. This is why
-  changing track, team or window size never resizes the canvas box.
+  polygon; the engine renders the menu scene into the same stage-crop rectangle as the mock-up, with a
+  matching camera aspect. This is why changing track, team or window size never resizes the canvas box.
 - **The player's car breaks out of the panel.** A second transparent canvas above the page draws only the pole
   car (instance 0) with the same camera and lighting, so its front wing can cross the panel border onto the
-  track strip without covering the rest of the page. It is hidden during a race.
+  track strip without covering the rest of the page. Its clip allows the splash panel and the track strip
+  directly below it, nothing else. It is hidden during a race.
+- **No solo tagline bubble.** The bouncy-racing line is gone; the speech bubble is drawn only when there is
+  real status text (connecting, online lobby or a notice).
 - **Every control has a fixed box.** The status box, driver fields, lobby roster, copy-link key, track buttons,
   setup strip and action keys all sit at coordinates from `layoutFor`, with no layout shifts between states.
 - **Who, where, how, go.** Solo: driver name and liveries in the top-right panel, tracks below the splash,
