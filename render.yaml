@@ -1,5 +1,6 @@
 # Render Blueprint: one free web service that serves the page and runs the game server.
-# It deploys the `release` branch, once CI has passed on it. Pushing to main deploys nothing.
+# It runs the `release` branch. CI starts the deploys (.github/workflows/ci.yml), so Render's own are off.
+# After changing this file, release it and press "Manual sync" on the Blueprint in Render's dashboard.
 services:
   - type: web
     name: pitlane
@@ -7,7 +8,7 @@ services:
     plan: free
     region: singapore
     branch: release
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: 'off'
     buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm build
     startCommand: node server/main.ts
     healthCheckPath: /

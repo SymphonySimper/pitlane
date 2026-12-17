@@ -67,7 +67,8 @@ One port serves both the page and the races (a WebSocket at `/ws`).
 ## Deploying
 
 `main` is for work, `release` is what's live. Pushing to `release` deploys to [Render](https://render.com),
-once CI has passed on it (`render.yaml` has the settings):
+once CI has passed on it. The settings are in `render.yaml`, and CI starts the deploy through the
+`RENDER_DEPLOY_HOOK` secret:
 
 ```sh
 just release   # move release up to the main that is on GitHub

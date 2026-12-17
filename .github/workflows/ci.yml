@@ -28,3 +28,15 @@ jobs:
       - run: pnpm exec prettier --check .
       - run: pnpm test
       - run: pnpm build
+
+  # Pushing to release puts it live. Render has no access to this GitHub account, so it is told through its
+  # deploy hook (a secret URL) which commit to build.
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: curl --fail --silent --show-error --output /dev/null --request POST "$HOOK&ref=$GITHUB_SHA"
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
