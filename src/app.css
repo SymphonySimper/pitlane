@@ -50,6 +50,18 @@ input {
 	color: inherit;
 }
 
+input:is([type='text'], [type='number']) {
+	min-width: 0;
+	padding: 0.6rem 0.9rem;
+	border: 0;
+	border-radius: 0.75rem;
+	background: var(--field);
+}
+
+input::placeholder {
+	color: #a9b1c4;
+}
+
 button {
 	border: 0;
 	border-radius: 0.75rem;
@@ -82,6 +94,12 @@ button.primary:hover {
 button:disabled {
 	opacity: 0.5;
 	cursor: default;
+}
+
+[role='radio'][aria-checked='true'] {
+	box-shadow:
+		0 0 0 2px #141826,
+		0 0 0 5px #fff;
 }
 
 :focus-visible {

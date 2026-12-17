@@ -1,38 +1,49 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
 	import { saveSettings, settings } from '#lib/settings.svelte.ts';
+	import { MAX_CARS, TRACK_IDS, TRACK_NAMES, teamColor, type TrackId } from '#lib/sim/config.ts';
+	import DriverFields from './DriverFields.svelte';
+	import Friends from './Friends.svelte';
+	import Invite from './Invite.svelte';
 	import Settings from './Settings.svelte';
-	import { MAX_CARS, TEAMS, TRACK_IDS, TRACK_NAMES, hex, teamColors } from '#lib/sim/config.ts';
-	import type { TrackId } from '#lib/sim/config.ts';
+	import Ticket from './Ticket.svelte';
 
 	// Once connected, only the leader picks the race.
 	const canPick = $derived(!app.online || app.isLeader);
 	const uid = $props.id();
-	let showSettings = $state(false);
-	let settingsButton: HTMLButtonElement;
+	let dialog = $state<'settings' | 'friends' | null>(null);
+	/** The button that opened it, to give the focus back to. */
+	let opener: HTMLElement | null = null;
 
 	/** The one line of text that changes. It has its own reserved space, so nothing below it ever moves. */
 	const status = $derived.by(() => {
 		if (app.connecting) return 'Connecting…';
 		if (!app.online) return 'Bouncy cartoon racing with your friends';
 		if (app.serverRacing) return "A race is on. You'll be on the grid for the next one.";
-		if (app.isLeader) return 'You lead the lobby. Pick a track and start when everyone is in.';
+		if (app.isLeader)
+			return 'You lead. Copy the link for your friends, and start when everyone is in.';
 		return `Waiting for ${app.leaderName} to start the race.`;
 	});
 
-	function closeSettings() {
-		showSettings = false;
-		settingsButton.focus();
+	// Going in or out of a room changes the top of the panel, which a small window may have scrolled away.
+	let panel: HTMLElement;
+	$effect(() => {
+		void app.online;
+		panel.scrollTop = 0;
+	});
+
+	function open(which: 'settings' | 'friends') {
+		opener = document.activeElement as HTMLElement | null;
+		dialog = which;
+	}
+
+	function close() {
+		dialog = null;
+		opener?.focus();
 	}
 
 	function pickTrack(id: TrackId) {
 		settings.track = id;
-		saveSettings();
-		void app.backdrop();
-	}
-
-	function pickTeam(team: number) {
-		settings.team = team;
 		saveSettings();
 		void app.backdrop();
 	}
@@ -72,9 +83,10 @@
 {/snippet}
 
 <!-- Nothing here may move or resize when something changes: every part has a fixed size in every state. -->
-<main>
+<main bind:this={panel}>
 	<header>
 		<h1>Pitlane</h1>
+		{#if app.online}<Ticket />{/if}
 		{#if app.notice}
 			<p class="notice" role="alert">{app.notice}</p>
 		{:else}
@@ -84,28 +96,7 @@
 
 	{#if !app.online}
 		<section class="who" aria-label="Driver">
-			<input
-				type="text"
-				aria-label="Your name"
-				placeholder="Your name"
-				maxlength="16"
-				autocomplete="nickname"
-				bind:value={settings.name}
-				onchange={saveSettings}
-			/>
-			<div class="teams" role="radiogroup" aria-label="Car colours">
-				{#each TEAMS as [main, accent], k (k)}
-					<button
-						type="button"
-						role="radio"
-						aria-checked={settings.team === k}
-						aria-label="Colours {k + 1}"
-						style:--main={hex(main)}
-						style:--accent={hex(accent)}
-						onclick={() => pickTeam(k)}
-					></button>
-				{/each}
-			</div>
+			<DriverFields />
 		</section>
 	{:else}
 		<section class="who" aria-label="Lobby">
@@ -113,7 +104,7 @@
 				{#each { length: MAX_CARS }, k}
 					{@const p = app.players[k]}
 					{#if p}
-						<li class="taken" class:me={p.id === app.me} style:--main={hex(teamColors(p.team)[0])}>
+						<li class="taken" class:me={p.id === app.me} style:--main={teamColor(p.team)}>
 							<span>{p.name}</span>
 							{#if p.id === app.leader}<b title="Leads the lobby">★</b>{/if}
 						</li>
@@ -162,19 +153,21 @@
 			<button onclick={() => app.leave()}>Leave lobby</button>
 		{:else}
 			<button class="primary" onclick={() => app.solo()}>Race the bots</button>
-			<button class="friends" disabled={app.connecting} onclick={() => app.join()}>
+			<button class="friends" disabled={app.connecting} onclick={() => open('friends')}>
 				Race friends
 			</button>
 		{/if}
 	</section>
 
-	<button type="button" bind:this={settingsButton} onclick={() => (showSettings = true)}>
-		Settings and controls
-	</button>
+	<button type="button" onclick={() => open('settings')}>Settings and controls</button>
 </main>
 
-{#if showSettings}
-	<Settings close={closeSettings} />
+{#if dialog === 'settings'}
+	<Settings {close} />
+{:else if dialog === 'friends'}
+	<Friends {close} />
+{:else if app.invite}
+	<Invite />
 {/if}
 
 <style>
@@ -201,6 +194,17 @@
 		font-weight: 700;
 		line-height: 1;
 		letter-spacing: -0.01em;
+	}
+
+	/* The ticket hangs in the corner, outside the flow: the header is the same with or without it. */
+	header {
+		position: relative;
+	}
+
+	header > :global(button) {
+		position: absolute;
+		top: 0;
+		right: 0;
 	}
 
 	header p {
@@ -241,38 +245,6 @@
 		place-self: center;
 		text-align: center;
 		color: var(--soft);
-	}
-
-	input[type='text'],
-	input[type='number'] {
-		min-width: 0;
-		padding: 0.6rem 0.9rem;
-		border: 0;
-		border-radius: 0.75rem;
-		background: var(--field);
-	}
-
-	input::placeholder {
-		color: #a9b1c4;
-	}
-
-	.teams {
-		display: grid;
-		grid-template-columns: repeat(5, 1fr);
-		gap: 0.65rem;
-	}
-
-	.teams button {
-		height: 2.4rem;
-		padding: 0;
-		border: 4px solid var(--accent);
-		background: var(--main);
-	}
-
-	[role='radio'][aria-checked='true'] {
-		box-shadow:
-			0 0 0 2px #141826,
-			0 0 0 5px #fff;
 	}
 
 	.tracks {

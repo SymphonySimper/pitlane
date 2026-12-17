@@ -19,15 +19,18 @@ Built with three.js (WebGL 2), SvelteKit 3 and a small Node server. The first vi
 Open the page, type a name and pick your colours, then:
 
 - **Race the bots**: you against the bots, on the track, laps and number of bots you set.
-- **Race friends**: everyone waits in a lobby. The first one in leads it: they pick the track, laps and
-  bots, and start the race. Anyone who joins during a race is on the grid for the next one. Thirty seconds
-  after the race is decided everyone goes back to the lobby, unless the leader starts another first.
+- **Race friends**: make a private room and send your friends its link, such as `pitlane.p1a.in/?room=KART`,
+  or just the four letters. There is also an open lobby that anyone can walk into. The first one in leads:
+  they pick the track, laps and bots, and start the race. Anyone who joins during a race is on the grid for
+  the next one. Thirty seconds after the race is decided everyone goes back to the lobby, unless the leader
+  starts another first.
 
 | Key                           | Action                                                    |
 | ----------------------------- | --------------------------------------------------------- |
 | W / S, Up / Down, or triggers | Throttle and brake. Hold brake at a standstill to reverse |
 | A / D, Left / Right, or stick | Steer                                                     |
 | Tap the brake while turning   | Drift: a tighter turn, until you straighten up            |
+| Let go of the throttle        | Turn a little tighter, to save a corner taken too fast    |
 | C                             | Camera: chase, far chase or cockpit                       |
 | R                             | Back on track                                             |
 | Tab                           | Full or short timing list                                 |
@@ -38,9 +41,9 @@ Open the page, type a name and pick your colours, then:
 It needs a keyboard or a gamepad. The render scale drops by itself on a slow GPU. If it still isn't
 smooth, turn on **Low graphics** under "Settings and controls".
 
-Options go after `?` in the URL, for example `?join&name=Sam`: `solo`, `spectate` (bots only), `join` or
-`join=ADDRESS`, `name=`, `team=`, `track=`, `laps=`, `bots=`, `volume=0..1`, `mute`, `quality=low`, and
-`stats` (frame rate).
+Options go after `?` in the URL, for example `?join&name=Sam`: `solo`, `spectate` (bots only), `room=CODE`,
+`join` (the open lobby) or `join=ADDRESS`, `server=ADDRESS`, `name=`, `team=`, `track=`, `laps=`, `bots=`,
+`volume=0..1`, `mute`, `quality=low`, and `stats` (frame rate).
 
 ## Hosting a race for friends
 
@@ -51,7 +54,7 @@ just serve     # build, then serve the game and run the game server on port 7777
 
 One port serves both the page and the races (a WebSocket at `/ws`).
 
-**On a LAN**, friends open `http://<your-ip>:7777` and press **Race friends**.
+**On a LAN**, friends open `http://<your-ip>:7777` and press **Race friends**, or the link to your room.
 
 **Over the internet**, put it behind anything that gives you HTTPS and passes WebSockets on:
 
@@ -62,7 +65,8 @@ One port serves both the page and the races (a WebSocket at `/ws`).
 `build/` is a static site, so it can also live on any static host. Players then type the server's address
 (for example `wss://race.example.com`) into "Game server" under "Settings and controls".
 
-`just server --autostart=2 --laps=3 --bots=6` starts a race by itself once two players are in.
+`just server --autostart=2 --laps=3 --bots=6` starts a race by itself once two players are in the open
+lobby.
 
 ## Deploying
 
@@ -75,15 +79,16 @@ just release   # move release up to the main that is on GitHub
 ```
 
 The free plan sleeps after 15 minutes without players, and the next visitor waits about a minute for it to
-wake up. A deploy restarts the server, which ends any race that is on. There is one lobby per server, so
-anyone with the link lands in the same one.
+wake up. A deploy restarts the server, which ends any race that is on. Rooms live in memory, so it ends
+those too, but their links keep working: the first one back opens the room again. A server holds up to 8
+rooms at a time (`MAX_ROOMS` in `server/main.ts`).
 
 ## Development
 
 ```sh
 just dev       # hot reload on http://localhost:5173 (run `just server` too for online races)
 just check     # types, formatting, unit tests
-just e2e       # a whole online session in three headless browsers, against a running `just serve`
+just e2e       # a whole online session in headless browsers, against a running `just serve`
 just layout    # fails if anything in the menu, lobby or HUD moves by itself
 just shots     # screenshots of every track in e2e/out/
 just perf      # uncapped frame rates
@@ -98,7 +103,8 @@ in `CHROMIUM`.
 | Path                                                 | What                                                                                                        |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `src/lib/sim/`                                       | The race itself, no rendering: physics, track, bots, timing, network messages. Shared by browser and server |
-| `server/main.ts`                                     | Serves `build/`, runs the lobby, the bots and the timing                                                    |
+| `server/main.ts`, `static.ts`                        | Connections and the race loop; serves `build/`                                                              |
+| `server/room.ts`                                     | A room: its lobby, leader, bots and race timing                                                             |
 | `src/lib/game/engine.ts`                             | Renderer and main loop                                                                                      |
 | `src/lib/game/carView.ts`                            | Instanced cars and their bounce: springs, eyes, antenna, flames                                             |
 | `src/lib/game/trackView.ts`, `world.ts`, `biomes.ts` | Track and scenery, sky and light, the mood of each biome                                                    |

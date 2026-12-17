@@ -1,46 +1,23 @@
 // Ties the engine, the game server connection and the UI together. Components read `app` and call its
 // methods; the engine reports back through hooks. The engine (and three.js) loads after the menu shows.
 
+import { replaceState } from '$app/navigation';
 import type { Engine } from '#lib/game/engine.ts';
 import { Net, socketUrl } from '#lib/game/net.ts';
 import type { Action } from '#lib/game/input.ts';
 import { SERVER_PEER, isTrackId } from '#lib/sim/config.ts';
-import { IDLE_RPM, REDLINE } from '#lib/sim/physics.ts';
-import type { Player, ServerMessage } from '#lib/sim/protocol.ts';
 import {
-	Phase,
-	soloConfig,
-	type Race,
-	type RaceConfig,
-	type RaceEvents,
-	type ResultRow
-} from '#lib/sim/race.ts';
-import type { Car } from '#lib/sim/car.ts';
+	NEW_ROOM,
+	OPEN_ROOM,
+	cleanName,
+	cleanRoom,
+	type Player,
+	type ServerMessage
+} from '#lib/sim/protocol.ts';
+import { Phase, type Race, type RaceEvents, type ResultRow } from '#lib/sim/race.ts';
+import { soloConfig, type RaceConfig } from '#lib/sim/setup.ts';
+import { emptyHud, readHud, towerRows, type TowerRow } from './hud.ts';
 import { options, saveSettings, settings } from './settings.svelte.ts';
-
-export type TowerRow = {
-	index: number;
-	name: string;
-	team: number;
-	gap: string;
-	player: boolean;
-	followed: boolean;
-};
-
-const emptyHud = () => ({
-	phase: Phase.LOADING as Phase,
-	lap: 1,
-	laps: 1,
-	finished: false,
-	current: 0,
-	last: -1,
-	best: -1,
-	speed: 0,
-	gear: 'N',
-	revs: 0,
-	lights: 0,
-	spectating: ''
-});
 
 class App {
 	screen = $state<'menu' | 'race'>('menu');
@@ -55,7 +32,11 @@ class App {
 	tower = $state.raw<TowerRow[]>([]);
 	results = $state.raw<ResultRow[] | null>(null);
 
-	/** The lobby. Empty when not connected. */
+	/** The code of the room we are in, or were in last. Empty for the open lobby. */
+	room = $state(OPEN_ROOM);
+	/** A room we have a link to, but not a name to go in with yet. */
+	invite = $state('');
+	/** Everyone in the room. Empty when not connected. */
 	players = $state.raw<Player[]>([]);
 	leader = $state(0);
 	me = $state(0);
@@ -108,10 +89,22 @@ class App {
 		else if ('spectate' in options) this.spectate();
 		else {
 			await this.backdrop();
-			if ('join' in options) {
-				if (options.join) settings.server = options.join;
-				this.join();
-			}
+			this.followLink();
+		}
+	}
+
+	/** `?join` goes to the open lobby, and `?room=KART` is what the link to a room looks like. */
+	private followLink(): void {
+		if ('join' in options) {
+			if (options.join) settings.server = options.join;
+			this.join(OPEN_ROOM);
+		} else if ('room' in options) {
+			// The room is on the server the link names, not on one this player used before.
+			settings.server = options.server ?? '';
+			const room = cleanRoom(options.room);
+			if (room === null) this.notice = 'That link is broken: a room code is four letters.';
+			else if (settings.name || room === NEW_ROOM || room === OPEN_ROOM) this.join(room);
+			else this.invite = room;
 		}
 	}
 
@@ -160,15 +153,18 @@ class App {
 
 	solo(): void {
 		this.leave(false);
-		const player = { name: settings.name || 'Driver', team: settings.team };
 		const { laps, bots, track } = settings;
-		void this.load(soloConfig({ laps, bots, track, player }), false);
+		void this.load(soloConfig({ laps, bots, track, player: this.driver }), false);
+	}
+
+	private get driver() {
+		return { name: cleanName(settings.name), team: settings.team };
 	}
 
 	spectate(): void {
 		this.leave(false);
 		const { laps, bots, track } = settings;
-		void this.load(soloConfig({ laps, bots: bots + 1, track, player: null }), false);
+		void this.load(soloConfig({ laps, bots: bots + 1, track }), false);
 	}
 
 	private async load(config: RaceConfig, online: boolean): Promise<void> {
@@ -243,6 +239,7 @@ class App {
 
 	/** Back to the menu, dropping the connection if there is one. */
 	leave(menu = true): void {
+		if (this.net) this.showRoom(null);
 		this.net?.close();
 		this.net = null;
 		this.connecting = false;
@@ -256,28 +253,52 @@ class App {
 
 	// --- Online -----------------------------------------------------------------
 
-	join(): void {
+	/** Go into a room by its code, NEW_ROOM or OPEN_ROOM. */
+	join(room: string): void {
 		this.net?.close();
 		this.players = [];
-		this.notice = '';
+		this.notice = this.invite = '';
 		this.connecting = true;
 		saveSettings();
-		const hello = { name: settings.name || 'Driver', team: settings.team };
 		try {
-			this.net = new Net(socketUrl(settings.server), hello, {
-				message: (msg) => this.onServer(msg),
-				states: (sender, time, data) => this.race?.receiveStates(sender, time, data),
-				closed: (reason) => {
-					const racing = this.screen === 'race' || this.loading !== '';
-					this.net = null;
-					this.leave(racing);
-					this.notice = reason;
+			this.net = new Net(
+				socketUrl(settings.server),
+				{ ...this.driver, room },
+				{
+					message: (msg) => this.onServer(msg),
+					states: (sender, time, data) => this.race?.receiveStates(sender, time, data),
+					closed: (reason) => {
+						const racing = this.screen === 'race' || this.loading !== '';
+						this.net = null; // first, so the address keeps the room: reloading goes back in
+						this.leave(racing);
+						this.notice = reason;
+					}
 				}
-			});
+			);
 		} catch {
 			this.connecting = false;
 			this.notice = `"${settings.server}" is not a server address.`;
 		}
+	}
+
+	/** Keep the room in the address bar, so a reload comes back to it. */
+	private showRoom(room: string | null): void {
+		const url = new URL(location.href);
+		if (url.searchParams.get('room') === room) return;
+		if (room) url.searchParams.set('room', room);
+		else url.searchParams.delete('room');
+		replaceState(url, {});
+	}
+
+	/** What to send friends so they end up in this room. */
+	get link(): string {
+		const url = new URL(location.pathname, location.href);
+		if (this.room === OPEN_ROOM) url.searchParams.set('join', settings.server);
+		else {
+			url.searchParams.set('room', this.room);
+			if (settings.server) url.searchParams.set('server', settings.server);
+		}
+		return url.href.replace(/=$/, '');
 	}
 
 	startOnline(): void {
@@ -295,7 +316,9 @@ class App {
 		switch (msg.t) {
 			case 'welcome':
 				this.me = msg.id;
+				this.room = msg.room;
 				this.connecting = false;
+				this.showRoom(msg.room || null);
 				return;
 			case 'roster':
 				this.players = msg.players;
@@ -331,62 +354,15 @@ class App {
 		}
 	}
 
-	// --- HUD --------------------------------------------------------------------
-
 	private updateHud(): void {
 		const race = this.race;
 		const car = this.engine?.followed();
 		if (!race || !car) return;
-		const t = race.timing[car.index]!;
-		const h = this.hud;
-		const running = race.phase >= Phase.RACING && t.finish < 0;
-		h.phase = race.phase;
-		h.laps = race.laps;
-		h.lap = Math.min(t.laps + 1, race.laps);
-		h.finished = t.finish >= 0;
-		h.current = running ? race.clock - t.lapStart : Math.max(t.finish, 0);
-		h.last = t.laps > 0 ? t.last : -1;
-		h.best = Number.isFinite(t.best) ? t.best : -1;
-		h.speed = Math.round(car.speed() * 3.6);
-		h.gear =
-			car.locked && car.speed() < 1 ? 'N' : car.forwardSpeed() < -0.5 ? 'R' : String(car.gear);
-		h.revs = Math.min(Math.max((car.rpm - IDLE_RPM) / (REDLINE - IDLE_RPM), 0), 1);
-		h.lights = race.lights;
-		h.spectating = race.player ? '' : car.name;
+		readHud(this.hud, race, car);
 		if (--this.towerTimer <= 0) {
 			this.towerTimer = 4; // five times a second
-			this.tower = this.towerRows(race, car);
+			this.tower = towerRows(race, car);
 		}
-	}
-
-	private towerRows(race: Race, followed: Car): TowerRow[] {
-		// Gaps are from the last split, so they lag an overtake: never show less than the car ahead has.
-		let ahead = 0;
-		const gap = (car: Car, place: number) => {
-			const seconds = race.gapToLeader(car);
-			if (seconds >= 0) ahead = Math.max(ahead, seconds);
-			return this.gap(race, car, place, seconds < 0 ? -1 : ahead);
-		};
-		return race.order.map((car, k) => ({
-			index: car.index,
-			name: car.name,
-			team: car.team,
-			gap: gap(car, k),
-			player: car === race.player,
-			followed: car === followed
-		}));
-	}
-
-	private gap(race: Race, car: Car, place: number, seconds: number): string {
-		if (car.retired) return 'OUT';
-		if (race.phase < Phase.RACING) return '';
-		if (place === 0) return 'Leader';
-		const leader = race.order[0]!;
-		const finish = race.timing[car.index]!.finish;
-		if (finish >= 0) return `+${(finish - race.timing[leader.index]!.finish).toFixed(3)}`;
-		const down = Math.floor((leader.distance - car.distance) / race.track.length);
-		if (down >= 1) return `+${down} LAP`;
-		return seconds >= 0 ? `+${seconds.toFixed(1)}` : '';
 	}
 }
 

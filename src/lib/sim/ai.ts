@@ -1,7 +1,7 @@
 // Drives a car round the racing line: pure-pursuit steering, the track's speed profile for throttle and
 // brakes, and a sidestep to pass or avoid a car ahead.
 
-import { Surface, maxYawRate } from './physics.ts';
+import { isOffRoad, maxYawRate } from './physics.ts';
 import { clamp, moveToward, wrap } from './math.ts';
 import type { Car } from './car.ts';
 
@@ -40,8 +40,7 @@ export class AIDriver {
 		if (ahead < 0) car.steer = Math.sign(side) || 1; // facing the wrong way: turn round
 
 		let target = Math.min(track.speedAt(s + 3 + v * 0.12) * this.skill, limit);
-		if (car.surface === Surface.GRASS || car.surface === Surface.GRAVEL)
-			target = Math.min(target, 30);
+		if (isOffRoad(car.surface)) target = Math.min(target, 30);
 		const err = target - v;
 		if (err > 0) {
 			car.throttle = clamp(err / 2, 0.25, 1);

@@ -6,7 +6,7 @@
 // Samples are `step` metres apart. Offsets are lateral metres, positive to the driver's left.
 
 import { BRAKE_ACCEL, Surface, TOP_SPEED, cornerAccel } from './physics.ts';
-import { fposmod, lerp, posmod, type Vec2 } from './math.ts';
+import { lerp, mod, type Vec2 } from './math.ts';
 import type { TrackId } from './config.ts';
 
 export type CircuitData = {
@@ -79,7 +79,7 @@ export class Track {
 		this.lx = new Float64Array(n);
 		this.ly = new Float64Array(n);
 		for (let i = 0; i < n; i++) {
-			const a = posmod(i - 1, n);
+			const a = mod(i - 1, n);
 			const b = (i + 1) % n;
 			let x = this.px[b]! - this.px[a]!;
 			let y = this.py[b]! - this.py[a]!;
@@ -135,7 +135,7 @@ export class Track {
 		for (const dir of [1, -1]) {
 			let i = best;
 			for (;;) {
-				const j = posmod(i + dir, n);
+				const j = mod(i + dir, n);
 				const d = this.dist2(j, x, y);
 				if (d >= bestD) break;
 				best = j;
@@ -153,7 +153,7 @@ export class Track {
 	/** Distance along the lap from the start line, 0 .. length. */
 	distanceAlong(x: number, y: number, i: number): number {
 		const along = (x - this.px[i]!) * this.tx[i]! + (y - this.py[i]!) * this.ty[i]!;
-		return fposmod(i * this.step + along, this.length);
+		return mod(i * this.step + along, this.length);
 	}
 
 	surfaceAt(i: number, offset: number): Surface {
@@ -171,7 +171,7 @@ export class Track {
 	}
 
 	private at(s: number): [number, number, number] {
-		const f = fposmod(s, this.length) / this.step;
+		const f = mod(s, this.length) / this.step;
 		const i = Math.floor(f) % this.count;
 		return [i, (i + 1) % this.count, f - Math.floor(f)];
 	}
@@ -222,7 +222,7 @@ export class Track {
 		}
 		const sp = this.speedProfile;
 		for (let i = 0; i < n; i++) {
-			const a = posmod(i - 4, n);
+			const a = mod(i - 4, n);
 			const c = (i + 4) % n;
 			const k = curvature(lx[a]!, ly[a]!, lx[i]!, ly[i]!, lx[c]!, ly[c]!);
 			// v^2 * k = 0.8 * cornerAccel(v), settled by iteration: cornerAccel barely changes with v.

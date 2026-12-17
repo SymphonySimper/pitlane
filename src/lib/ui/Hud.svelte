@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
-	import { hex, teamColors } from '#lib/sim/config.ts';
+	import { teamColor } from '#lib/sim/config.ts';
 	import { Phase, formatTime } from '#lib/sim/race.ts';
 	import Digits from './Digits.svelte';
 	import MiniMap from './MiniMap.svelte';
@@ -22,7 +22,7 @@
 		{#each rows as row, k (k)}
 			<li class:player={row.player}>
 				<b><Digits value={app.tower.indexOf(row) + 1} pad={2} /></b>
-				<i style:background={hex(teamColors(row.team)[0])}></i>
+				<i style:background={teamColor(row.team)}></i>
 				<span>{row.name}</span>
 				<small><Digits value={row.gap} /></small>
 			</li>

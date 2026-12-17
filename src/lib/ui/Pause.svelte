@@ -15,10 +15,3 @@
 	{/if}
 	<button onclick={() => app.leave()}>{app.online ? 'Leave' : 'Quit to menu'}</button>
 </Dialog>
-
-<style>
-	p {
-		text-align: center;
-		color: var(--soft);
-	}
-</style>

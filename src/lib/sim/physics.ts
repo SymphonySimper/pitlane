@@ -7,6 +7,7 @@ import { clamp } from './math.ts';
 
 export const Surface = { ASPHALT: 0, KERB: 1, GRASS: 2, GRAVEL: 3 } as const;
 export type Surface = (typeof Surface)[keyof typeof Surface];
+export const isOffRoad = (s: Surface): boolean => s === Surface.GRASS || s === Surface.GRAVEL;
 
 export const TOP_SPEED = 95;
 export const REVERSE_SPEED = 14;
@@ -23,6 +24,8 @@ export const TURN_RESPONSE = 16;
 /** How fast sideways motion turns into forward motion, gripping and drifting. */
 export const GRIP_RATE = 11;
 export const DRIFT_RATE = 3;
+/** Off the throttle the car turns this much tighter, to save a corner taken a little too fast. */
+export const LIFT_TURN = 0.1;
 /** Sideways grip over what a full-lock turn needs, so steering alone never makes the car slide. */
 export const GRIP_MARGIN = 1.35;
 /** Drifting: brake while turning. It turns this much tighter, up to this angle. */

@@ -1,28 +1,24 @@
 // The Godot smoke test, ported: every track's racing line, a full field of bots, contacts, respawns,
 // snapshots and the player's controls. Runs headless in milliseconds per race.
 
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Car, Driver } from './car.ts';
-import { TICK, TICK_RATE, TRACK_IDS, type TrackId } from './config.ts';
+import { loadTrack } from '../../../server/tracks.ts';
+import { TICK, TICK_RATE, TRACK_IDS } from './config.ts';
 import { seeded } from './math.ts';
-import { STATE_SIZE, Surface } from './physics.ts';
-import { Phase, Race, soloConfig, type RaceOptions } from './race.ts';
-import { Track, type CircuitData } from './track.ts';
+import { STATE_SIZE, Surface, isOffRoad } from './physics.ts';
+import { Phase, Race, type RaceOptions } from './race.ts';
+import { onlineConfig, soloConfig, type RaceConfig } from './setup.ts';
+import type { Track } from './track.ts';
 
 const MAX_TICKS = TICK_RATE * 240;
-
-function loadTrack(id: TrackId): Track {
-	const url = new URL(`../../../static/tracks/${id}/circuit.json`, import.meta.url);
-	return new Track(JSON.parse(readFileSync(url, 'utf8')) as CircuitData);
-}
 
 function start(race: Race): Race {
 	race.beginLights(0);
 	return race;
 }
 
-function newRace(track: Track, config: ReturnType<typeof soloConfig>, seed = 1): Race {
+function newRace(track: Track, config: RaceConfig, seed = 1): Race {
 	let time = 0;
 	const opts: RaceOptions = { me: 1, host: true, random: seeded(seed), now: () => time };
 	const race = new Race(track, config, opts);
@@ -45,7 +41,7 @@ describe.each(TRACK_IDS)('%s', (id) => {
 		while (race.phase !== Phase.OVER && ticks < MAX_TICKS) {
 			race.tick(TICK);
 			ticks++;
-			if (race.phase === Phase.RACING && race.isOffRoad(car)) off++;
+			if (race.phase === Phase.RACING && isOffRoad(car.surface)) off++;
 			if (car.ghost > 2.49) respawns++;
 		}
 		const lap = race.timing[0]!.finish;
@@ -53,6 +49,29 @@ describe.each(TRACK_IDS)('%s', (id) => {
 		expect(race.phase).toBe(Phase.OVER);
 		expect(off).toBe(0);
 		expect(respawns).toBe(0);
+	});
+});
+
+describe('the grid', () => {
+	const teams = (c: RaceConfig) => c.entries.map((e) => e.team);
+
+	it('gives the bots colours nobody picked', () => {
+		const solo = soloConfig({ laps: 1, bots: 9, track: 'meadow', player: { name: 'Me', team: 3 } });
+		expect(solo.entries[0]).toMatchObject({ name: 'Me', team: 3, bot: false });
+		expect(new Set(teams(solo)).size).toBe(10);
+	});
+
+	it('never holds more than twelve, whatever is asked for', () => {
+		const players = [2, 5, 9].map((id) => ({ id, name: `P${id}`, team: 1 }));
+		const full = onlineConfig({ players, laps: 1e9, bots: 1e9, track: 'snow', random: seeded(5) });
+		expect(full.entries.length).toBe(12);
+		expect(full.laps).toBe(50);
+		expect(full.entries.filter((e) => !e.bot).map((e) => e.peer)).toEqual(
+			expect.arrayContaining([2, 5, 9])
+		);
+		const odd = onlineConfig({ players, laps: NaN, bots: NaN, track: 'snow' });
+		expect(odd).toMatchObject({ laps: 3 });
+		expect(odd.entries.length).toBe(3);
 	});
 });
 
@@ -85,7 +104,7 @@ describe('a full field of bots', () => {
 			if (ticks === TICK_RATE * 3)
 				heldOnGrid = race.phase === Phase.LIGHTS && cars.every((c) => c.locked);
 			for (const car of cars) {
-				if (race.phase === Phase.RACING && race.isOffRoad(car)) offTicks++;
+				if (race.phase === Phase.RACING && isOffRoad(car.surface)) offTicks++;
 				if (car.ghost > 2.49) respawns++;
 				const i = car.trackIndex;
 				const wall = car.lateral > 0 ? track.wallLeft[i]! : track.wallRight[i]!;
@@ -252,7 +271,7 @@ describe('the handling is easy to live with', () => {
 				race.input.throttle = o.v < o.limit ? 1 : 0;
 				race.input.brake = o.v > o.limit * 1.12 ? 1 : 0;
 			}
-			if (race.isOffRoad(car)) off++;
+			if (isOffRoad(car.surface)) off++;
 			worst = Math.max(worst, slipAngle(car));
 		}
 		expect(race.phase).toBe(Phase.OVER);
@@ -278,6 +297,20 @@ describe('the handling is easy to live with', () => {
 				}
 				expect(worst).toBeLessThan(0.7);
 			}
+	});
+
+	it('turns a little tighter off the throttle, but less than in a drift', () => {
+		const yaw = (throttle: number, brake: number) => {
+			const car = onPlane(Surface.ASPHALT, 200);
+			car.steer = 1;
+			car.throttle = throttle;
+			car.brake = brake;
+			for (let k = 0; k < TICK_RATE / 4; k++) car.simulate(TICK);
+			return car.yawRate;
+		};
+		expect(yaw(0, 0)).toBeGreaterThan(yaw(1, 0) * 1.05);
+		expect(yaw(0, 0)).toBeLessThan(yaw(1, 0) * 1.2);
+		expect(yaw(1, 1)).toBeGreaterThan(yaw(0, 0));
 	});
 
 	it('turns tighter in a drift, and straightens up when you stop steering', () => {

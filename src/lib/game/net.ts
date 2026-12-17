@@ -29,7 +29,7 @@ export class Net {
 	private readonly ws: WebSocket;
 	private done = false;
 
-	constructor(url: string, hello: { name: string; team: number }, on: NetHandlers) {
+	constructor(url: string, hello: Omit<ClientMessage & { t: 'hello' }, 't'>, on: NetHandlers) {
 		const ws = (this.ws = new WebSocket(url));
 		ws.binaryType = 'arraybuffer';
 		let opened = false;

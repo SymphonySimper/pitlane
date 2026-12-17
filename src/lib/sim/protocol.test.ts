@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, decodeStates, encodeStates, stampSender } from './protocol.ts';
+import {
+	NEW_ROOM,
+	OPEN_ROOM,
+	cleanName,
+	cleanRoom,
+	decodeStates,
+	encodeStates,
+	stampSender
+} from './protocol.ts';
 
 describe('protocol', () => {
 	it('round-trips snapshots and stamps the sender', () => {
@@ -22,5 +30,14 @@ describe('protocol', () => {
 		expect(cleanName('  Ada \n Lovelace the First ')).toBe('Ada Lovelace the');
 		expect(cleanName('   ')).toBe('Driver');
 		expect(cleanName(42)).toBe('Driver');
+	});
+
+	it('cleans room codes', () => {
+		expect(cleanRoom('kart')).toBe('KART');
+		expect(cleanRoom(undefined)).toBe(OPEN_ROOM);
+		expect(cleanRoom('')).toBe(OPEN_ROOM);
+		expect(cleanRoom('new')).toBe(NEW_ROOM);
+		for (const bad of ['abc', 'ABCDE', 'AB1D', 'ab d', '__proto__', 1234, null, ['KART']])
+			expect(cleanRoom(bad)).toBeNull();
 	});
 });

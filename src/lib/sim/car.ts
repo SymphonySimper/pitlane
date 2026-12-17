@@ -24,6 +24,7 @@ import {
 	IDLE_RPM,
 	INTERP_DELAY,
 	LAUNCH_ACCEL,
+	LIFT_TURN,
 	POWER,
 	REDLINE,
 	REVERSE_ACCEL,
@@ -40,7 +41,7 @@ import {
 	cornerAccel,
 	maxYawRate
 } from './physics.ts';
-import { clamp, lerp, lerpAngle, moveToward, rotateToward, wrap } from './math.ts';
+import { clamp, lerp, lerpAngle, moveToward, rotateToward, smooth, wrap } from './math.ts';
 import type { Track } from './track.ts';
 
 export const Driver = { PLAYER: 0, AI: 1, REMOTE: 2 } as const;
@@ -220,10 +221,11 @@ export class Car {
 		// Turning: the car follows the steering almost at once. The further a drift is round, the less more
 		// steering adds, so it can't spin.
 		const slide = avx > 3 ? Math.atan2(-vy, avx) * Math.sign(this.steer) : 0;
+		const lift = 1 + LIFT_TURN * (1 - this.throttle);
 		const more = 1 + (DRIFT_TURN - 1) * drift;
 		const room = clamp((DRIFT_ANGLE - slide) / DRIFT_ANGLE, 0, 1);
-		const turn = this.steer * maxYawRate(avx) * grip * lerp(1, more * room, drift);
-		this.yawRate += (turn * Math.sign(vx) - this.yawRate) * (1 - Math.exp(-TURN_RESPONSE * h));
+		const turn = this.steer * maxYawRate(avx) * grip * lerp(lift, more * room, drift);
+		this.yawRate += (turn * Math.sign(vx) - this.yawRate) * smooth(TURN_RESPONSE, h);
 
 		// Sideways: grip swings the motion round to where the nose points.
 		const turned = this.yawRate * h;
@@ -231,7 +233,7 @@ export class Car {
 		vx += vy * turned;
 		const hold = cornerAccel(avx) * grip * GRIP_MARGIN;
 		const rate = lerp(GRIP_RATE * grip, DRIFT_RATE, drift);
-		const caught = sideways * (1 - Math.exp(-rate * h));
+		const caught = sideways * smooth(rate, h);
 		vy = sideways - clamp(caught, -hold * h, hold * h);
 
 		this.heading = wrap(this.heading + turned, -Math.PI, Math.PI);
@@ -368,7 +370,7 @@ export class Car {
 		else if (this.gear > 1 && vx < GEAR_TOP[this.gear - 1]! * 0.72) this.gear--;
 		let target = IDLE_RPM + (REDLINE - IDLE_RPM) * clamp(vx / GEAR_TOP[this.gear]!, 0, 1);
 		if (this.locked || vx < 3) target = lerp(IDLE_RPM, REDLINE * 0.85, this.throttle); // revving on the grid
-		this.rpm = lerp(this.rpm, target, 1 - Math.exp(-dt * 14));
+		this.rpm = lerp(this.rpm, target, smooth(14, dt));
 	}
 
 	// --- Network (remote cars) --------------------------------------------------

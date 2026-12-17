@@ -36,7 +36,7 @@ check:
 fmt:
     {{ dev }} pnpm format
 
-# A whole online session in three headless browsers (needs `just serve` running, with nobody on it)
+# A whole online session in headless browsers (needs `just serve` running, with nobody on it)
 e2e:
     {{ dev }} node e2e/online.ts {{ url }}
 

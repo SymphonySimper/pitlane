@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
-	import { hex, teamColors } from '#lib/sim/config.ts';
+	import { teamColor } from '#lib/sim/config.ts';
 
 	const SIZE = 200;
 
@@ -36,7 +36,7 @@
 				x: x(c.x),
 				y: y(c.y),
 				me: c === followed,
-				color: hex(teamColors(c.team)[0])
+				color: teamColor(c.team)
 			}))
 			.sort((a, b) => Number(a.me) - Number(b.me));
 	});

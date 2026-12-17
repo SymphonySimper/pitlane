@@ -12,17 +12,22 @@ online races. Read `README.md` for how it plays and how the code is laid out.
 - The sim ticks at a fixed 120 Hz and the renderer interpolates between ticks. Give anything springy the
   fixed tick, never the frame time.
 - Each player simulates their own car. The server (peer 1) runs the bots, times the race and decides when it
-  is over. Everything a client sends is untrusted: check it in `server/main.ts` or `protocol.ts`.
+  is over. Everything a client sends is untrusted: check it in `server/room.ts` or `protocol.ts`.
+- Rooms live in the server's memory only, and know nothing of each other. A code opens its room if nobody is
+  in it yet, so links survive a restart. Keep it that way: there is no database.
 - Layout shifts are never allowed, not even by a pixel. Nothing may move or resize because something else
   changed: reserve the space for every state, disable buttons rather than removing them, open extra options
   in a `Dialog`, keep `scrollbar-gutter: stable` on anything that can scroll, and show changing numbers with
   `ui/Digits.svelte` (the font has no tabular figures). Run `just layout` after touching `ui/`.
 - The handling is arcade, like Trackmania: steering sets the turn rate directly, grip always wins and the car
-  can't spin. Braking in a corner starts a drift. The numbers are in `sim/physics.ts`; the tests drive it with
+  can't spin. Braking in a corner starts a drift, and letting go of the throttle tightens the line a
+  little (less than a drift does, so drifting stays worth it). The numbers are in `sim/physics.ts`; the tests drive it with
   a clumsy keyboard player, so keep those passing.
 - The cars are lively but not wobbly: one small bounce, then settled.
 - It must run smoothly on weak laptops. Cars are instanced (one draw per part), scenery is instanced per
-  500 m chunk, nothing is allocated per frame in the hot loops. Check `just perf` before and after.
+  500 m chunk, nothing is allocated per frame in the hot loops. Make
+  instanced meshes with `instances()` and `shared(material, true)` in `game/materials.ts`: one material drawn
+  in two ways makes three.js look its shader up again for every mesh. Check `just perf` before and after.
 - three.js is loaded lazily, after the menu shows. Keep it out of `app.svelte.ts` and `ui/` (type imports
   are fine).
 - The look is cartoon: two-tone toon shading, small painted textures, calm colours rather than neon. Tracks

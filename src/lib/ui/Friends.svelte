@@ -1,0 +1,59 @@
+<script lang="ts">
+	// "Race friends": a new room, a friend's room, or the lobby that is open to everyone.
+	import { app } from '#lib/app.svelte.ts';
+	import { NEW_ROOM, OPEN_ROOM } from '#lib/sim/protocol.ts';
+	import Dialog from './Dialog.svelte';
+
+	const { close }: { close: () => void } = $props();
+
+	// The last room, to go back in after losing the connection.
+	let code = $state(app.room);
+
+	/** Just the letters, also when someone pastes the whole link. */
+	const letters = (text: string) =>
+		(
+			/[?&]room=([a-z]{4})/i.exec(text)?.[1] ?? text.replace(/[^a-z]/gi, '').slice(0, 4)
+		).toUpperCase();
+
+	function go(room: string) {
+		close();
+		app.join(room);
+	}
+</script>
+
+<Dialog title="Race friends" {close}>
+	<button class="primary" onclick={() => go(NEW_ROOM)}>New private room</button>
+	<form
+		onsubmit={(e) => {
+			e.preventDefault();
+			if (code.length === 4) go(code);
+		}}
+	>
+		<input
+			type="text"
+			aria-label="Room code"
+			placeholder="Room code"
+			autocomplete="off"
+			spellcheck="false"
+			bind:value={() => code, (v) => (code = letters(v))}
+		/>
+		<button disabled={code.length !== 4}>Join</button>
+	</form>
+	<button onclick={() => go(OPEN_ROOM)}>Open lobby</button>
+	<p>
+		A private room is only for those who have its link or code. Anyone can walk into the open lobby.
+	</p>
+	<button onclick={close}>Back</button>
+</Dialog>
+
+<style>
+	form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0.75rem;
+	}
+
+	p {
+		max-width: 21rem;
+	}
+</style>

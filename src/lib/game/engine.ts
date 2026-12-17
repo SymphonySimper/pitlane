@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import { TICK, type TrackId } from '#lib/sim/config.ts';
 import { Car, Driver } from '#lib/sim/car.ts';
-import { Phase, Race, SEND_INTERVAL, type RaceConfig, type RaceEvents } from '#lib/sim/race.ts';
+import { Phase, Race, SEND_INTERVAL, type RaceEvents } from '#lib/sim/race.ts';
+import type { RaceConfig } from '#lib/sim/setup.ts';
 import { Track } from '#lib/sim/track.ts';
 import { loadCircuit, loadGLB } from './assets.ts';
 import { GameAudio } from './audio.ts';

@@ -37,6 +37,10 @@ export async function open(
 	return page;
 }
 
+/** Wait for the green light. */
+export const racing = (page: Page) =>
+	page.waitForFunction(() => (globalThis as any).pitlane?.hud.phase === 2);
+
 export const stats = (page: Page) => page.locator('output').last().textContent();
 
 /** Close up and report: exits 1 if any page logged an error. */

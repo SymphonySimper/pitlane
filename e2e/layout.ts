@@ -116,16 +116,32 @@ for (const [w, h] of SIZES) {
 			page.evaluate((n) => ((globalThis as any).pitlane.notice = n), notice)
 		);
 
-	await steady(page, `${size} join`, async () => {
-		await button(page, 'Race friends').click();
-		await page.getByText('You lead the lobby').waitFor();
+	await steady(page, `${size} friends`, () => button(page, 'Race friends').click());
+	await page.screenshot({ path: `${out}/friends-${size}.png` });
+	await steady(page, `${size} room code`, () => page.getByLabel('Room code').fill('WWWW'));
+	await steady(page, `${size} new room`, async () => {
+		await button(page, 'New private room').click();
+		await page.getByText(/^You lead/).waitFor();
 	});
-	const friend = await open('join&name=WWWWWWWWWWWWWWWW&team=3', 900, 600, watch);
-	await steady(page, `${size} friend joins`, () => friend.getByText('to start the race').waitFor());
+	await steady(page, `${size} copy the link`, async () => {
+		await button(page, /Copy the link/).click();
+		await page.getByText('Copied!').waitFor();
+	});
+	const code = new URL(page.url()).searchParams.get('room');
+	const friend = await open(`room=${code}&team=3`, w, h, watch);
+	await friend.getByRole('dialog').waitFor();
+	await friend.screenshot({ path: `${out}/invite-${size}.png` });
+	await steady(friend, `${size} invited`, () =>
+		friend.getByRole('dialog').getByLabel('Your name').fill('WWWWWWWWWWWWWWWW')
+	);
+	await steady(page, `${size} friend joins`, async () => {
+		await button(friend, 'Join').click();
+		await friend.getByText('to start the race').waitFor();
+	});
 	await page.screenshot({ path: `${out}/lobby-${size}.png` });
 	await steady(friend, `${size} lead passes on`, async () => {
 		await button(page, 'Leave lobby').click();
-		await friend.getByText('You lead the lobby').waitFor();
+		await friend.getByText(/^You lead/).waitFor();
 	});
 	await shifts(friend, `${size} friend`);
 	await friend.context().close();

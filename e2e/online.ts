@@ -1,9 +1,10 @@
-// Three browsers through a whole online session: lobby, race by keyboard, late joiner, results, rematch,
-// leader leaving, back to the lobby. Takes about two and a half minutes.
+// Browsers through a whole online session: a private room and its link, race by keyboard, late joiner,
+// results, rematch, leader leaving, back to the lobby, and the open lobby next to it. Takes about two and a
+// half minutes.
 //   node e2e/online.ts [url]     the server must be empty
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
-import { finish, open, out, stats } from './browser.ts';
+import { finish, open, out, racing, stats } from './browser.ts';
 
 const step = (s: string) => console.log(`- ${s}`);
 
@@ -52,24 +53,43 @@ const cars = (page: Page) =>
 
 const a = await open('laps=1&bots=4&track=desert&name=Ada', 1280, 720);
 await a.getByRole('button', { name: 'Race friends' }).click();
-await a.getByText('You lead the lobby').waitFor();
-step('Ada opened the lobby');
+await a.getByRole('button', { name: 'New private room' }).click();
+await a.getByText(/^You lead/).waitFor();
+const code = new URL(a.url()).searchParams.get('room')!;
+assert.match(code, /^[A-Z]{4}$/);
+await a.getByRole('button', { name: code }).waitFor();
+step('Ada made a private room');
 
-const b = await open('join&name=Bo&team=3', 1280, 720);
+// A first-time player opens the link, and is asked for a name before going in.
+const b = await open(`room=${code.toLowerCase()}`, 1280, 720);
+const invite = b.getByRole('dialog', { name: `Join room ${code}` });
+await invite.getByLabel('Your name').fill('Bo');
+await invite.getByRole('radio', { name: 'Colours 4', exact: true }).click();
+await invite.getByRole('button', { name: 'Join' }).click();
 await b.getByText('Waiting for Ada to start').waitFor();
 assert.equal(await a.locator('.roster .taken').count(), 2);
 assert.ok(await b.getByRole('button', { name: 'Start race' }).isDisabled());
 await a.screenshot({ path: `${out}/lobby.png` });
-step('Bo joined, and only Ada can start');
+step('Bo joined from the link, and only Ada can start');
+
+// Someone else in the open lobby: another room, with its own leader and race.
+const other = await open('join&name=Dee&laps=1&bots=2&track=snow', 640, 480);
+await other.getByText(/^You lead/).waitFor();
+assert.equal(await other.locator('.roster .taken').count(), 1);
+assert.equal(await a.locator('.roster .taken').count(), 2);
+await other.getByRole('button', { name: 'Start race' }).click();
+await racing(other);
+assert.equal(await a.evaluate(() => (globalThis as any).pitlane.screen), 'menu');
+assert.equal((await cars(other)).length, 3);
+await other.context().close();
+step('Dee raced in the open lobby without disturbing them');
 
 await a.getByRole('button', { name: 'Start race' }).click();
-await Promise.all(
-	[a, b].map((p) => p.waitForFunction(() => (globalThis as any).pitlane.hud.phase === 2))
-);
+await Promise.all([a, b].map(racing));
 await Promise.all([drive(a), drive(b)]);
 step('green light for both');
 
-const c = await open('join&name=Cy&team=5', 1280, 720);
+const c = await open(`room=${code}&name=Cy&team=5`, 1280, 720);
 await c.getByText('A race is on').waitFor();
 step('Cy came late and waits in the lobby');
 
@@ -106,9 +126,7 @@ console.log(await results(a));
 step('both see the same results');
 
 await a.getByRole('button', { name: 'Race again' }).click();
-await Promise.all(
-	[a, b, c].map((p) => p.waitForFunction(() => (globalThis as any).pitlane.hud.phase === 2))
-);
+await Promise.all([a, b, c].map(racing));
 assert.equal((await cars(c)).length, 7);
 step('rematch, with Cy on the grid');
 
@@ -125,6 +143,18 @@ step('Bo took everyone to the lobby');
 
 await b.getByRole('button', { name: 'Leave lobby' }).click();
 await b.getByRole('button', { name: 'Race friends' }).waitFor();
-await c.getByText('You lead the lobby').waitFor();
+await c.getByText(/^You lead/).waitFor();
+assert.ok(!b.url().includes('room='));
 step('Bo left, Cy leads');
+
+// Back in with the code, pasted as the whole link.
+await b.getByRole('button', { name: 'Race friends' }).click();
+await b.getByLabel('Room code').fill(c.url());
+assert.equal(await b.getByLabel('Room code').inputValue(), code);
+await b.getByRole('button', { name: 'Join', exact: true }).click();
+await b.getByText('Waiting for Cy to start').waitFor();
+await c.reload();
+await b.getByText(/^You lead/).waitFor();
+await c.getByText('Waiting for Bo to start').waitFor();
+step('Bo came back with the code, and Cy by reloading the page');
 await finish();

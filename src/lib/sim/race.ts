@@ -7,9 +7,10 @@
 
 import { AIDriver } from './ai.ts';
 import { Car, Driver } from './car.ts';
-import { MAX_CARS, TEAMS, BOT_NAMES, type TrackId } from './config.ts';
-import { STATE_SIZE, Surface } from './physics.ts';
-import { clamp, moveToward, randRange, wrap } from './math.ts';
+import { MAX_CARS } from './config.ts';
+import { STATE_SIZE } from './physics.ts';
+import { clamp, moveToward, rand, wrap } from './math.ts';
+import type { RaceConfig } from './setup.ts';
 import type { Track } from './track.ts';
 
 export const Phase = { LOADING: 0, LIGHTS: 1, RACING: 2, OVER: 3 } as const;
@@ -21,8 +22,6 @@ export const SPLIT = 50;
 /** Seconds after the winner before the race is called. */
 export const FINISH_TIMEOUT = 45;
 
-export type Entry = { peer: number; name: string; team: number; bot: boolean };
-export type RaceConfig = { laps: number; hold: number; track: TrackId; entries: Entry[] };
 export type ResultRow = {
 	name: string;
 	team: number;
@@ -132,7 +131,7 @@ export class Race {
 			if (driver === Driver.AI)
 				this.ais.set(
 					car,
-					new AIDriver(car, randRange(this.random, 0.9, 0.98), randRange(this.random, -0.8, 0.8))
+					new AIDriver(car, rand(0.9, 0.98, this.random), rand(-0.8, 0.8, this.random))
 				);
 			else if (driver === Driver.PLAYER) player = car;
 		});
@@ -427,31 +426,6 @@ export class Race {
 		if (this.player) this.handToAI(this.player);
 		this.events.over?.(results);
 	}
-
-	isOffRoad(car: Car): boolean {
-		return car.surface === Surface.GRASS || car.surface === Surface.GRAVEL;
-	}
-}
-
-/** A race with this machine's player and bots only, for solo play and tests. */
-export function soloConfig(opts: {
-	laps: number;
-	bots: number;
-	track: TrackId;
-	player?: { name: string; team: number } | null;
-	me?: number;
-}): RaceConfig {
-	const me = opts.me ?? 1;
-	const entries: Entry[] = [];
-	if (opts.player)
-		entries.push({ peer: me, name: opts.player.name, team: opts.player.team, bot: false });
-	const playerTeam = opts.player?.team ?? -1;
-	const bots = Math.min(opts.bots, MAX_CARS - entries.length);
-	for (let k = 0; k < bots; k++) {
-		const team = k < playerTeam || !opts.player ? k : k + 1;
-		entries.push({ peer: me, name: BOT_NAMES[k]!, team: team % TEAMS.length, bot: true });
-	}
-	return { laps: opts.laps, hold: 1, track: opts.track, entries };
 }
 
 export function formatTime(seconds: number): string {
@@ -460,40 +434,4 @@ export function formatTime(seconds: number): string {
 	const m = Math.floor(ms / 60000);
 	const s = Math.floor(ms / 1000) % 60;
 	return `${m}:${String(s).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
-}
-
-/**
- * Server: a race for everyone in the lobby (in join order), with bots filling the grid. Bots take the
- * teams nobody picked. Humans start mid-grid behind the quicker bots, so there is racing from the first
- * corner.
- */
-export function onlineConfig(opts: {
-	players: { id: number; name: string; team: number }[];
-	laps: number;
-	bots: number;
-	track: TrackId;
-	server: number;
-	random?: () => number;
-}): RaceConfig {
-	const random = opts.random ?? Math.random;
-	const entries: Entry[] = opts.players
-		.slice(0, MAX_CARS)
-		.map((p) => ({ peer: p.id, name: p.name, team: p.team, bot: false }));
-	const taken = entries.map((e) => e.team % TEAMS.length);
-	const names = [...BOT_NAMES].sort(() => random() - 0.5);
-	let team = 0;
-	const bots = Math.min(Math.max(opts.bots, 0), MAX_CARS - entries.length);
-	for (let k = 0; k < bots; k++) {
-		while (taken.includes(team % TEAMS.length) && taken.length < TEAMS.length) team++;
-		taken.push(team % TEAMS.length);
-		entries.push({ peer: opts.server, name: names[k]!, team: team % TEAMS.length, bot: true });
-	}
-	const ranked = entries.map((e) => ({ e, rank: random() * 2 + (e.bot ? 1 : 1.5) }));
-	ranked.sort((a, b) => a.rank - b.rank);
-	return {
-		laps: clamp(Math.round(opts.laps) || 3, 1, 50),
-		hold: randRange(random, 0.4, 2.6),
-		track: opts.track,
-		entries: ranked.map((r) => r.e)
-	};
 }

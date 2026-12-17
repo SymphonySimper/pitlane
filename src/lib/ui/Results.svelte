@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.ts';
-	import { hex, teamColors } from '#lib/sim/config.ts';
+	import { teamColor } from '#lib/sim/config.ts';
 	import { formatTime, type ResultRow } from '#lib/sim/race.ts';
 	import Digits from './Digits.svelte';
 	import Dialog from './Dialog.svelte';
@@ -20,7 +20,7 @@
 			{#each results as r, k (k)}
 				<tr class:human={r.human}>
 					<td>{k + 1}</td>
-					<td><i style:background={hex(teamColors(r.team)[0])}></i></td>
+					<td><i style:background={teamColor(r.team)}></i></td>
 					<td>{r.name}</td>
 					<td>
 						{#if r.status}{r.status}{:else}<Digits
@@ -107,10 +107,5 @@
 		display: flex;
 		justify-content: center;
 		gap: 0.75rem;
-	}
-
-	p {
-		text-align: center;
-		color: var(--soft);
 	}
 </style>

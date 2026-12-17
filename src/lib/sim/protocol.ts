@@ -2,18 +2,24 @@
 // Control messages are JSON text. Car snapshots are binary: a Float64 header [sender peer, sender time]
 // then Float32 [car index, Car.snapshot()...] repeated. Clients send 0 as the sender; the server fills it in.
 
-import type { RaceConfig, ResultRow } from './race.ts';
+import type { ResultRow } from './race.ts';
+import type { RaceConfig } from './setup.ts';
 
 export type Player = { id: number; name: string; team: number };
 
+/** The room anyone can walk into. Every other room has a code of four letters. */
+export const OPEN_ROOM = '';
+/** Asks for a new room with a code nobody is using. */
+export const NEW_ROOM = 'new';
+
 export type ClientMessage =
-	| { t: 'hello'; name: string; team: number }
+	| { t: 'hello'; name: string; team: number; room: string }
 	| { t: 'start'; laps: number; bots: number; track: string }
 	| { t: 'lobby' }
 	| { t: 'loaded' };
 
 export type ServerMessage =
-	| { t: 'welcome'; id: number }
+	| { t: 'welcome'; id: number; room: string }
 	| { t: 'rejected'; reason: string }
 	| { t: 'roster'; players: Player[]; leader: number; racing: boolean }
 	| { t: 'start'; config: RaceConfig }
@@ -52,3 +58,10 @@ export function stampSender(buf: ArrayBuffer, sender: number): void {
 /** Player names: trimmed, at most 16 characters, never empty. */
 export const cleanName = (name: unknown): string =>
 	(typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 16) : '') || 'Driver';
+
+/** OPEN_ROOM, NEW_ROOM or a room code in capitals. Null for anything else. */
+export function cleanRoom(room: unknown): string | null {
+	if (room === undefined || room === OPEN_ROOM) return OPEN_ROOM;
+	if (room === NEW_ROOM) return NEW_ROOM;
+	return typeof room === 'string' && /^[a-z]{4}$/i.test(room) ? room.toUpperCase() : null;
+}

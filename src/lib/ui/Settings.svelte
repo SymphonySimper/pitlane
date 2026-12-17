@@ -91,18 +91,6 @@
 		height: 1.3rem;
 	}
 
-	input[type='text'] {
-		min-width: 0;
-		padding: 0.5rem 0.9rem;
-		border: 0;
-		border-radius: 0.75rem;
-		background: var(--field);
-	}
-
-	input::placeholder {
-		color: #a9b1c4;
-	}
-
 	dl {
 		display: grid;
 		grid-template-columns: auto 1fr;

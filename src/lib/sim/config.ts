@@ -1,5 +1,7 @@
 // Shared constants: teams, bot names, tracks and the network port.
 
+import { mod } from './math.ts';
+
 export const TICK_RATE = 120;
 export const TICK = 1 / TICK_RATE;
 export const MAX_CARS = 12;
@@ -33,8 +35,10 @@ export const TEAMS: readonly (readonly [number, number])[] = [
 	[0xffd100, 0x101820]
 ];
 export const teamColors = (team: number): readonly [number, number] =>
-	TEAMS[((team % TEAMS.length) + TEAMS.length) % TEAMS.length]!;
+	TEAMS[mod(team, TEAMS.length)]!;
 export const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
+/** A team's main colour, for CSS. */
+export const teamColor = (team: number): string => hex(teamColors(team)[0]);
 
 export const BOT_NAMES = [
 	'R. Kovacs',

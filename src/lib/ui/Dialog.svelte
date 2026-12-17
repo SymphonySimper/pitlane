@@ -4,8 +4,10 @@
 	const { title, children, close }: { title: string; children: Snippet; close?: () => void } =
 		$props();
 
+	/** Unless something inside took the focus already. */
 	function focusFirst(node: HTMLElement) {
-		node.querySelector('button')?.focus({ preventScroll: true });
+		if (!node.contains(document.activeElement))
+			node.querySelector('button')?.focus({ preventScroll: true });
 	}
 </script>
 
@@ -46,5 +48,10 @@
 		font-size: 2.2rem;
 		font-weight: 700;
 		text-align: center;
+	}
+
+	.box :global(p) {
+		text-align: center;
+		color: var(--soft);
 	}
 </style>
