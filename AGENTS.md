@@ -5,6 +5,14 @@ online races. Read `README.md` for how it plays and how the code is laid out.
 
 - Use the `just` recipes, which enter the flake's dev shell. Run `just check` before committing, and
   `just e2e` after touching the server, the protocol or the race flow.
+- Write commits in the Linux kernel's style: `area: summary`, then a blank line and a body.
+  - The area is the part touched: `sim`, `server`, `game`, `ui`, `e2e`, `tools`, `build`, `ci`, `deploy` or
+    `docs`; two at most (`server, sim: …`).
+  - The summary is imperative ("add", not "added"), starts in lower case, has no full stop and keeps the
+    whole line within 72 characters.
+  - The body is wrapped at 72 characters and says why, not only what. Trailers such as `Co-Authored-By` go
+    last. Agents never add `Signed-off-by`: only a person can sign off.
+  - One logical change per commit, and `just check` passes on each.
 - Pushing to `release` deploys to the public site. Only do it when asked, with `just release`.
 - `src/lib/sim/` runs in the browser and in Node: no DOM, no three.js, no Svelte. Node runs the TypeScript
   directly, so write erasable syntax only (no enums, no parameter properties) and import with `.ts`
