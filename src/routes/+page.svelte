@@ -100,6 +100,7 @@
 	.hero-car {
 		display: none;
 		z-index: 2;
+		clip-path: var(--hero-clip, polygon(0 0, 0 0, 0 0, 0 0));
 		pointer-events: none;
 	}
 

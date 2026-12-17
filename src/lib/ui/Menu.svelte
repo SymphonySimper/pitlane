@@ -79,6 +79,26 @@
 			.map(([px, py]) => `${(s.x + px * s.s).toFixed(2)}px ${(s.y + py * s.s).toFixed(2)}px`)
 			.join(', ');
 		root.setProperty('--comic-clip', `polygon(${points})`);
+		// The hero car may only cross the panel's bottom edge onto the track strip, never the controls.
+		const allowed: [number, number][] = l.phone
+			? [
+					[-9, -9],
+					[453, -9],
+					[434, 183.3],
+					[430, 298],
+					[-9, 298]
+				]
+			: [
+					[26, 26],
+					[1056, 26],
+					[1006, 534.2],
+					[998, 684],
+					[26, 684]
+				];
+		const heroPoints = allowed
+			.map(([px, py]) => `${(s.x + px * s.s).toFixed(2)}px ${(s.y + py * s.s).toFixed(2)}px`)
+			.join(', ');
+		root.setProperty('--hero-clip', `polygon(${heroPoints})`);
 	}
 
 	// Set the canvas box before the first paint, then keep it in step with resizing.
