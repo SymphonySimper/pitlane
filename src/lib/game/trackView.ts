@@ -4,8 +4,9 @@
 
 import * as THREE from 'three';
 import type { TrackId } from '#lib/sim/config.ts';
-import { loadGLB, loadScenery, trackModelUrl } from './assets.ts';
-import { dress, lamp, named, NO_SHADOW_CAST } from './materials.ts';
+import { seeded } from '#lib/sim/math.ts';
+import { loadGLB, loadScenery, trackModelUrl, type Scenery } from './assets.ts';
+import { dress, instances, lamp, shared, NO_SHADOW_CAST } from './materials.ts';
 
 const CHUNK = 500;
 const SHIRTS = [0xe8392b, 0x2b6fe0, 0xffcc1a, 0x2fbf4a, 0xff5fa2, 0xf4f4ef, 0xff8a1f];
@@ -19,21 +20,13 @@ type Item = { matrix: THREE.Matrix4; tint: number };
 const tintColor = (hex: number, out = new THREE.Color()): THREE.Color =>
 	out.setHex(hex, THREE.LinearSRGBColorSpace);
 
-// Godot's RandomNumberGenerator isn't reproducible here; any fixed sequence will do for the crowd.
-function lcg(seed: number): () => number {
-	let s = seed >>> 0;
-	return () => {
-		s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-		return s / 4294967296;
-	};
-}
-
 export class TrackView {
 	readonly group = new THREE.Group();
 	private lamps: THREE.Mesh[] = [];
 	private clouds: THREE.Group | null = null;
 	private balloons: THREE.InstancedMesh[] = [];
 	private balloonSpots: number[][] = [];
+	private readonly place = new THREE.Matrix4();
 
 	static async load(id: TrackId): Promise<TrackView> {
 		const [model, props, scenery] = await Promise.all([
@@ -69,19 +62,17 @@ export class TrackView {
 	update(dt: number, t: number): void {
 		if (this.clouds) this.clouds.rotation.y += dt * 0.004;
 		if (this.balloons.length === 0) return;
-		const m = new THREE.Matrix4();
-		const at = new THREE.Vector3();
+		const m = this.place;
 		for (let i = 0; i < this.balloonSpots.length; i++) {
 			const [x, y, z, phase] = this.balloonSpots[i] as [number, number, number, number];
 			m.makeRotationY(t * 0.05 + phase);
-			at.set(x + Math.sin(t * 0.05 + phase) * 30, y + Math.sin(t * 0.3 + phase) * 4, z);
-			m.setPosition(at);
+			m.setPosition(x + Math.sin(t * 0.05 + phase) * 30, y + Math.sin(t * 0.3 + phase) * 4, z);
 			for (const mesh of this.balloons) mesh.setMatrixAt(i, m);
 		}
 		for (const mesh of this.balloons) mesh.instanceMatrix.needsUpdate = true;
 	}
 
-	private scatter(source: THREE.Object3D, spots: Awaited<ReturnType<typeof loadScenery>>): void {
+	private scatter(source: THREE.Object3D, spots: Scenery): void {
 		const kinds = new Map<string, THREE.Object3D>();
 		for (const child of source.children) kinds.set(child.name, child);
 
@@ -114,7 +105,7 @@ export class TrackView {
 			if (model) this.instance(model, items, this.group);
 		}
 
-		const random = lcg(7);
+		const random = seeded(7);
 		const fans: Item[] = spots.fans.map(([x, y, z, yaw]) => ({
 			matrix: new THREE.Matrix4().makeRotationY(yaw!).setPosition(x!, y!, z!),
 			tint: SHIRTS[Math.floor(random() * SHIRTS.length)]!
@@ -169,24 +160,23 @@ export class TrackView {
 		const out: THREE.InstancedMesh[] = [];
 		model.updateMatrixWorld(true);
 		const rootInverse = model.matrixWorld.clone().invert();
-		const color = new THREE.Color();
 		const m = new THREE.Matrix4();
 		model.traverse((node) => {
 			if (!(node instanceof THREE.Mesh)) return;
-			const name = (node.material as THREE.Material).name;
-			const material = named(name) ?? (node.material as THREE.Material);
+			const source = node.material as THREE.Material;
 			// The primitive's place within the prop, from the prop's own origin.
 			const local = rootInverse.clone().multiply(node.matrixWorld);
-			const mesh = new THREE.InstancedMesh(node.geometry, material, items.length);
-			mesh.name = `${model.name}/${name}`;
+			const mesh = instances(
+				node,
+				shared(source, true),
+				items.length,
+				TINTED.has(source.name) ? (i, out) => tintColor(items[i]!.tint, out) : undefined
+			);
+			mesh.name = `${model.name}/${source.name}`;
 			items.forEach((item, i) => mesh.setMatrixAt(i, m.multiplyMatrices(item.matrix, local)));
-			if (TINTED.has(name))
-				items.forEach((item, i) => mesh.setColorAt(i, tintColor(item.tint, color)));
-			mesh.castShadow = !NO_SHADOW_CAST.has(name);
+			mesh.castShadow = !NO_SHADOW_CAST.has(source.name);
 			mesh.receiveShadow = true;
 			mesh.computeBoundingSphere();
-			mesh.matrixAutoUpdate = false;
-			mesh.updateMatrix();
 			parent.add(mesh);
 			out.push(mesh);
 		});

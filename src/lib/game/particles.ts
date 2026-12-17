@@ -2,6 +2,7 @@
 // Each kind is a single draw call however many cars emit it.
 
 import * as THREE from 'three';
+import { TAU, lerp, rand } from '#lib/sim/math.ts';
 
 type Kind = {
 	max: number;
@@ -101,6 +102,7 @@ class Pool {
 	private readonly sizes: Float32Array;
 	private readonly tints: Float32Array;
 	private readonly geometry: THREE.BufferGeometry;
+	private readonly attributes: THREE.BufferAttribute[] = [];
 	private count = 0;
 	private readonly start = new THREE.Color();
 	private readonly end = new THREE.Color();
@@ -116,19 +118,15 @@ class Pool {
 		this.sizes = new Float32Array(n);
 		this.tints = new Float32Array(n * 4);
 		this.geometry = new THREE.BufferGeometry();
-		this.geometry.setAttribute(
-			'position',
-			new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)
-		);
-		this.geometry.setAttribute(
-			'size',
-			new THREE.BufferAttribute(this.sizes, 1).setUsage(THREE.DynamicDrawUsage)
-		);
-		this.geometry.setAttribute(
-			'tint',
-			new THREE.BufferAttribute(this.tints, 4).setUsage(THREE.DynamicDrawUsage)
-		);
-		this.geometry.setDrawRange(0, 0);
+		for (const [name, data, size] of [
+			['position', this.pos, 3],
+			['size', this.sizes, 1],
+			['tint', this.tints, 4]
+		] as const) {
+			const attr = new THREE.BufferAttribute(data, size).setUsage(THREE.DynamicDrawUsage);
+			this.geometry.setAttribute(name, attr);
+			this.attributes.push(attr);
+		}
 		const material = new THREE.ShaderMaterial({
 			vertexShader: VERT,
 			fragmentShader: FRAG,
@@ -139,6 +137,7 @@ class Pool {
 		});
 		this.points = new THREE.Points(this.geometry, material);
 		this.points.frustumCulled = false;
+		this.points.visible = false;
 		this.points.renderOrder = 2;
 		// The colours are sRGB; the shader works in linear.
 		this.start.setRGB(kind.start[0], kind.start[1], kind.start[2], THREE.SRGBColorSpace);
@@ -154,7 +153,7 @@ class Pool {
 		const cone = (k.spread * Math.PI) / 180;
 		const cosA = 1 - Math.random() * (1 - Math.cos(cone));
 		const sinA = Math.sqrt(1 - cosA * cosA);
-		const phi = Math.random() * Math.PI * 2;
+		const phi = Math.random() * TAU;
 		// Any vector not parallel to d, crossed twice, gives an orthonormal basis.
 		let ux = -dz;
 		let uy = 0;
@@ -164,7 +163,7 @@ class Pool {
 			uy = 0;
 			uz = 0;
 		}
-		let l = Math.hypot(ux, uy, uz);
+		const l = Math.hypot(ux, uy, uz);
 		ux /= l;
 		uy /= l;
 		uz /= l;
@@ -173,20 +172,20 @@ class Pool {
 		const vz = dx * uy - dy * ux;
 		const c = Math.cos(phi) * sinA;
 		const s = Math.sin(phi) * sinA;
-		const speed = k.speed[0] + Math.random() * (k.speed[1] - k.speed[0]);
-		l = speed;
+		const speed = rand(...k.speed);
 		this.pos[i * 3] = x;
 		this.pos[i * 3 + 1] = y;
 		this.pos[i * 3 + 2] = z;
-		this.vel[i * 3] = (dx * cosA + ux * c + vx * s) * l;
-		this.vel[i * 3 + 1] = (dy * cosA + uy * c + vy * s) * l;
-		this.vel[i * 3 + 2] = (dz * cosA + uz * c + vz * s) * l;
+		this.vel[i * 3] = (dx * cosA + ux * c + vx * s) * speed;
+		this.vel[i * 3 + 1] = (dy * cosA + uy * c + vy * s) * speed;
+		this.vel[i * 3 + 2] = (dz * cosA + uz * c + vz * s) * speed;
 		this.age[i] = 0;
-		this.life[i] = k.life[0] + Math.random() * (k.life[1] - k.life[0]);
-		this.grow[i] = k.sizeJitter[0] + Math.random() * (k.sizeJitter[1] - k.sizeJitter[0]);
+		this.life[i] = rand(...k.life);
+		this.grow[i] = rand(...k.sizeJitter);
 	}
 
 	update(dt: number): void {
+		if (this.count === 0) return;
 		const k = this.kind;
 		const damp = Math.exp(-k.damping * dt);
 		let n = this.count;
@@ -206,18 +205,18 @@ class Pool {
 			this.pos[o]! += this.vel[o]! * dt;
 			this.pos[o + 1]! += this.vel[o + 1]! * dt;
 			this.pos[o + 2]! += this.vel[o + 2]! * dt;
-			this.sizes[i] = (k.size[0] + (k.size[1] - k.size[0]) * t) * this.grow[i]!;
+			this.sizes[i] = lerp(k.size[0], k.size[1], t) * this.grow[i]!;
 			const q = i * 4;
-			this.tints[q] = this.start.r + (this.end.r - this.start.r) * t;
-			this.tints[q + 1] = this.start.g + (this.end.g - this.start.g) * t;
-			this.tints[q + 2] = this.start.b + (this.end.b - this.start.b) * t;
-			this.tints[q + 3] = k.start[3] + (k.end[3] - k.start[3]) * t;
+			this.tints[q] = lerp(this.start.r, this.end.r, t);
+			this.tints[q + 1] = lerp(this.start.g, this.end.g, t);
+			this.tints[q + 2] = lerp(this.start.b, this.end.b, t);
+			this.tints[q + 3] = lerp(k.start[3], k.end[3], t);
 			i++;
 		}
 		this.count = n;
+		this.points.visible = n > 0; // an update range of nothing would upload the whole buffer
 		this.geometry.setDrawRange(0, n);
-		for (const name of ['position', 'size', 'tint']) {
-			const attr = this.geometry.getAttribute(name) as THREE.BufferAttribute;
+		for (const attr of this.attributes) {
 			attr.clearUpdateRanges();
 			attr.addUpdateRange(0, n * attr.itemSize);
 			attr.needsUpdate = true;
@@ -233,11 +232,6 @@ class Pool {
 		this.age[to] = this.age[from]!;
 		this.life[to] = this.life[from]!;
 		this.grow[to] = this.grow[from]!;
-	}
-
-	clear(): void {
-		this.count = 0;
-		this.geometry.setDrawRange(0, 0);
 	}
 }
 
@@ -270,10 +264,6 @@ export class Particles {
 
 	update(dt: number): void {
 		for (const pool of Object.values(this.pools)) pool.update(dt);
-	}
-
-	clear(): void {
-		for (const pool of Object.values(this.pools)) pool.clear();
 	}
 
 	resize(height: number, fovDeg: number): void {

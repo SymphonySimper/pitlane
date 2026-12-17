@@ -1,7 +1,6 @@
 // Materials for the Baku models, looked up by the material names in the GLBs.
 // Everything is toon shaded: a lit tone and a shade tone with a crisp, antialiased edge between them.
-// One shared instance per name keeps the programs and state changes few. Car liveries are the only
-// per-car materials (see carView.ts).
+// One shared instance per name keeps the programs and state changes few.
 
 import * as THREE from 'three';
 import { loadTexture } from './assets.ts';
@@ -107,6 +106,25 @@ const GLINT = /* glsl */ `
 
 type Patch = (shader: Shader) => void;
 
+/** Moves each copy of an instanced model: `glsl` changes `transformed`, given `origin` and `uTime`. */
+const moving =
+	(glsl: string): Patch =>
+	(s) => {
+		s.uniforms.uTime = time;
+		s.vertexShader = s.vertexShader
+			.replace('#include <common>', '#include <common>\nuniform float uTime;')
+			.replace(
+				'#include <begin_vertex>',
+				`#include <begin_vertex>
+				#ifdef USE_INSTANCING
+				{
+					vec3 origin = ( modelMatrix * instanceMatrix[ 3 ] ).xyz;
+					${glsl}
+				}
+				#endif`
+			);
+	};
+
 /** A toon material with the game's ramp, plus optional shader patches. `key` names the variant. */
 export function toon(
 	params: THREE.MeshToonMaterialParameters,
@@ -150,18 +168,38 @@ const worldPosVarying: Patch = (s) => {
 	);
 };
 
+// three.js keeps the shader program of a material's last draw. If the next mesh with that material needs a
+// different one (instanced or not, tinted or not) it works the program out again, and a few dozen of those
+// a frame took a fifth of the script time. So each way of drawing gets its own copy of a material.
 const cache = new Map<string, THREE.Material>();
+/** For the shadow map, where three.js would share one between everything. */
+const shadowOf = { plain: new THREE.MeshDepthMaterial(), tinted: new THREE.MeshDepthMaterial() };
 
-/** The shared material for a GLB material name, or null to keep the GLB's own. */
-export function named(name: string): THREE.Material | null {
-	let mat = cache.get(name);
-	if (mat) return mat;
-	mat = make(name) ?? undefined;
-	if (mat) {
-		mat.name = name;
-		cache.set(name, mat);
+/** The game's material for one from a GLB, by its name. Unknown ones stay as they are. */
+export function shared(source: THREE.Material, instanced = false): THREE.Material {
+	const key = instanced ? `${source.name}/instanced` : source.name;
+	let mat = cache.get(key);
+	if (!mat) {
+		mat = make(source.name) ?? source.clone();
+		mat.name = source.name;
+		cache.set(key, mat);
 	}
-	return mat ?? null;
+	return mat;
+}
+
+/** Many copies of a loaded mesh in one draw call, with a colour for each if `tint` is given. */
+export function instances(
+	mesh: THREE.Mesh,
+	material: THREE.Material,
+	count: number,
+	tint?: (i: number, out: THREE.Color) => THREE.Color
+): THREE.InstancedMesh {
+	const out = new THREE.InstancedMesh(mesh.geometry, material, count);
+	const color = new THREE.Color();
+	if (tint) for (let i = 0; i < count; i++) out.setColorAt(i, tint(i, color));
+	out.customDepthMaterial = tint ? shadowOf.tinted : shadowOf.plain;
+	out.matrixAutoUpdate = false;
+	return out;
 }
 
 function make(name: string): THREE.Material | null {
@@ -286,6 +324,7 @@ function water(deep: number, shallow: number): THREE.Material {
 	};
 	return toon({ color: 0xffffff }, 'water', (s) => {
 		Object.assign(s.uniforms, uniforms);
+		shiny(s);
 		s.fragmentShader = s.fragmentShader
 			.replace(
 				'#include <common>',
@@ -309,31 +348,21 @@ function water(deep: number, shallow: number): THREE.Material {
 				normal = normalize( ( viewMatrix * vec4( normalize( vec3( slope.x * 0.5, 1.0, slope.y * 0.5 ) ), 0.0 ) ).xyz );
 				float facing = clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
 				diffuseColor.rgb = facing > 0.55 ? deep : shallow;`
-			)
-			.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLINT);
+			);
 		// Last, so hash2 lands above vnoise, which calls it.
 		worldPosVarying(s);
 	});
 }
 
+const breeze = moving(/* glsl */ `
+	float sway = sin( uTime * 1.4 + origin.x * 0.07 + origin.z * 0.05 ) * 0.04 * max( transformed.y - 1.5, 0.0 );
+	transformed.x += sway;
+	transformed.z += sway * 0.5;`);
+
 // Leaves: each tree's colour is its instance colour, and the crowns sway in the breeze.
 function foliage(): THREE.Material {
 	return toon({ color: 0xffffff }, 'foliage', (s) => {
-		s.uniforms.uTime = time;
-		s.vertexShader = s.vertexShader
-			.replace('#include <common>', '#include <common>\nuniform float uTime;')
-			.replace(
-				'#include <begin_vertex>',
-				/* glsl */ `#include <begin_vertex>
-				#ifdef USE_INSTANCING
-				{
-					vec3 origin = ( modelMatrix * instanceMatrix[ 3 ] ).xyz;
-					float sway = sin( uTime * 1.4 + origin.x * 0.07 + origin.z * 0.05 ) * 0.04 * max( transformed.y - 1.5, 0.0 );
-					transformed.x += sway;
-					transformed.z += sway * 0.5;
-				}
-				#endif`
-			);
+		breeze(s);
 		// Lighter towards the top of the crown, like sunlit leaves.
 		s.fragmentShader = s.fragmentShader.replace(
 			'#include <lights_toon_fragment>',
@@ -343,30 +372,19 @@ function foliage(): THREE.Material {
 	});
 }
 
+const cheer = moving(/* glsl */ `
+	float phase = fract( sin( dot( origin.xz, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+	float jump = max( sin( uTime * ( 4.0 + phase * 3.0 ) + phase * 40.0 ), 0.0 );
+	transformed.y += jump * jump * 0.3;`);
+
 // Fans in the stands: tinted shirts (the instance colour) and a happy bounce, each to their own beat.
 function crowd(shirt: boolean): THREE.Material {
-	return toon({ color: shirt ? 0xffffff : 0xeebd94 }, shirt ? 'crowd' : 'skin', (s) => {
-		s.uniforms.uTime = time;
-		s.vertexShader = s.vertexShader
-			.replace('#include <common>', '#include <common>\nuniform float uTime;')
-			.replace(
-				'#include <begin_vertex>',
-				/* glsl */ `#include <begin_vertex>
-				#ifdef USE_INSTANCING
-				{
-					vec3 origin = ( modelMatrix * instanceMatrix[ 3 ] ).xyz;
-					float phase = fract( sin( dot( origin.xz, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
-					float jump = max( sin( uTime * ( 4.0 + phase * 3.0 ) + phase * 40.0 ), 0.0 );
-					transformed.y += jump * jump * 0.3;
-				}
-				#endif`
-			);
-	});
+	return toon({ color: shirt ? 0xffffff : 0xeebd94 }, shirt ? 'crowd' : 'skin', cheer);
 }
 
 /** Car livery: toon paint with a hard glint and a bright rim that outlines the silhouette. */
 export function paint(color: number): THREE.MeshToonMaterial {
-	const mat = toon({ color }, 'paint', (s) => {
+	return toon({ color }, 'paint', (s) => {
 		s.fragmentShader = s.fragmentShader.replace(
 			'#include <emissivemap_fragment>',
 			`#include <emissivemap_fragment>
@@ -377,23 +395,15 @@ export function paint(color: number): THREE.MeshToonMaterial {
 			${GLINT}`
 		);
 	});
-	return mat;
 }
 
-/**
- * Swap a loaded model's materials for the game's shared ones (by GLB material name) and set up shadows.
- * Returns the meshes, for callers that want to change some of them.
- */
-export function dress(root: THREE.Object3D): THREE.Mesh[] {
-	const meshes: THREE.Mesh[] = [];
+/** Give a loaded model the game's materials, by their GLB names, and set up its shadows. */
+export function dress(root: THREE.Object3D): void {
 	root.traverse((node) => {
 		if (!(node instanceof THREE.Mesh)) return;
-		const source = node.material as THREE.Material;
-		const mat = named(source.name) ?? source;
-		node.material = mat;
-		node.castShadow = !NO_SHADOW_CAST.has(source.name);
-		node.receiveShadow = mat.name !== 'Flame' && mat.name !== 'Cloud';
-		meshes.push(node);
+		const { name } = node.material as THREE.Material;
+		node.material = shared(node.material as THREE.Material);
+		node.castShadow = !NO_SHADOW_CAST.has(name);
+		node.receiveShadow = name !== 'Flame' && name !== 'Cloud';
 	});
-	return meshes;
 }

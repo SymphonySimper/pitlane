@@ -7,16 +7,18 @@
 
 import * as THREE from 'three';
 import { hex, teamColors } from '#lib/sim/config.ts';
-import { Surface, TOP_SPEED, wheelAngle } from '#lib/sim/physics.ts';
-import { TAU, clamp, lerp, lerpAngle, smooth } from '#lib/sim/math.ts';
+import { Surface, TOP_SPEED, isOffRoad, wheelAngle } from '#lib/sim/physics.ts';
+import { TAU, clamp, lerp, lerpAngle, rand, smooth } from '#lib/sim/math.ts';
 import type { Car, CarListener } from '#lib/sim/car.ts';
-import { named, paint } from './materials.ts';
+import { instances, paint, shared } from './materials.ts';
 import type { Particles } from './particles.ts';
 
 const WHEEL_RADII = [0.46, 0.46, 0.56, 0.56]; // FL, FR, RL, RR: cartoon balloon tyres
 /** Chassis springs (heave m, pitch rad, roll rad) in rad/s: lively, but settled after a bounce or so. */
 const SPRING = [2.2 * TAU, 1.7 * TAU, 1.5 * TAU] as const;
 const SPRING_DAMPING = 0.45;
+const HEAD_DAMPING = 0.3;
+const WHIP_DAMPING = 0.125;
 /** Height the body pitches, rolls and squashes about. */
 const CHASSIS_PIVOT = 0.55;
 const HEAD_SPRING = TAU * 2.6;
@@ -31,7 +33,9 @@ const NO_SHADOW = new Set(['Eyes', 'Pupils', 'Flame']);
 /** Emitted per second while on. */
 const RATE = { dust: 24, smoke: 22, sparks: 70 };
 
-const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
+/** A spring's acceleration at `x` moving at `v`. `w` is how fast it is in rad/s; `damping` of 1 stops dead. */
+const spring = (x: number, v: number, target: number, w: number, damping: number): number =>
+	(target - x) * w * w - v * w * 2 * damping;
 
 /** One car's animation state and its part hierarchy. The parts are only used for their matrices. */
 export class CarAnim implements CarListener {
@@ -46,8 +50,14 @@ export class CarAnim implements CarListener {
 	readonly parts = new Map<string, THREE.Object3D>();
 	private readonly root = new THREE.Object3D();
 	private readonly chassis = new THREE.Object3D();
+	private readonly head: THREE.Object3D;
+	private readonly eyes: THREE.Object3D;
+	private readonly pupils: THREE.Object3D;
+	private readonly antenna: THREE.Object3D;
+	private readonly flame: THREE.Object3D;
+	private readonly wheels: THREE.Object3D[];
 	private readonly pupilRest = new THREE.Vector3();
-	private readonly wheelRest: number[] = [];
+	private readonly wheelRest: number[];
 
 	private prevX = 0;
 	private prevZ = 0;
@@ -100,11 +110,15 @@ export class CarAnim implements CarListener {
 			return node;
 		};
 		const pivot = new THREE.Vector3(0, CHASSIS_PIVOT, 0);
-		for (const name of ['Body', 'Driver', 'Antenna', 'Flame']) add(name, this.chassis, pivot);
-		const eyes = add('Eyes', this.parts.get('Driver')!, rest('Driver'));
-		this.pupilRest.copy(add('Pupils', eyes, rest('Eyes')).position);
-		for (const name of WHEELS)
-			this.wheelRest.push(add(name, this.root, new THREE.Vector3()).position.y);
+		add('Body', this.chassis, pivot);
+		this.head = add('Driver', this.chassis, pivot);
+		this.antenna = add('Antenna', this.chassis, pivot);
+		this.flame = add('Flame', this.chassis, pivot);
+		this.eyes = add('Eyes', this.head, rest('Driver'));
+		this.pupils = add('Pupils', this.eyes, rest('Eyes'));
+		this.pupilRest.copy(this.pupils.position);
+		this.wheels = WHEELS.map((name) => add(name, this.root, new THREE.Vector3()));
+		this.wheelRest = this.wheels.map((w) => w.position.y);
 		this.snap();
 	}
 
@@ -204,8 +218,7 @@ export class CarAnim implements CarListener {
 		}
 		const target = [heave, pitch, roll];
 		for (let k = 0; k < 3; k++) {
-			const w = SPRING[k]!;
-			v[k]! += (-(this.sway[k]! - target[k]!) * w * w - v[k]! * w * 2 * SPRING_DAMPING) * dt;
+			v[k]! += spring(this.sway[k]!, v[k]!, target[k]!, SPRING[k]!, SPRING_DAMPING) * dt;
 			this.sway[k]! += v[k]! * dt;
 		}
 		this.sway[0] = clamp(this.sway[0]!, -0.2, 0.45);
@@ -220,9 +233,8 @@ export class CarAnim implements CarListener {
 		let nod = clamp(this.accF * 0.01, -0.3, 0.2) - v[1]! * 0.1;
 		const lean = clamp(-this.accL * 0.009, -0.35, 0.35) - v[2]! * 0.12;
 		if (car.finished) nod += Math.sin(this.clock * 9) * 0.25;
-		const w = HEAD_SPRING;
-		this.nodV += (-(this.nod - nod) * w * w - this.nodV * w * 0.6) * dt;
-		this.leanV += (-(this.lean - lean) * w * w - this.leanV * w * 0.6) * dt;
+		this.nodV += spring(this.nod, this.nodV, nod, HEAD_SPRING, HEAD_DAMPING) * dt;
+		this.leanV += spring(this.lean, this.leanV, lean, HEAD_SPRING, HEAD_DAMPING) * dt;
 		this.nod = clamp(this.nod + this.nodV * dt, -0.6, 0.6);
 		this.lean = clamp(this.lean + this.leanV * dt, -0.6, 0.6);
 		this.look = lerp(this.look, car.steer * 0.45, smooth(6, dt));
@@ -235,9 +247,8 @@ export class CarAnim implements CarListener {
 		// The antenna leans back with speed, swings with every push and wobbles on its own.
 		const tx = clamp(this.accF * 0.015 + spd * 0.006, -0.7, 0.8) - v[1]! * 0.4;
 		const tz = clamp(-this.accL * 0.015, -0.6, 0.6) - v[2]! * 0.4;
-		const ww = WHIP_SPRING;
-		this.whipXV += (-(this.whipX - tx) * ww * ww - this.whipXV * ww * 0.25) * dt;
-		this.whipZV += (-(this.whipZ - tz) * ww * ww - this.whipZV * ww * 0.25) * dt;
+		this.whipXV += spring(this.whipX, this.whipXV, tx, WHIP_SPRING, WHIP_DAMPING) * dt;
+		this.whipZV += spring(this.whipZ, this.whipZV, tz, WHIP_SPRING, WHIP_DAMPING) * dt;
 		this.whipX += this.whipXV * dt;
 		this.whipZ += this.whipZV * dt;
 	}
@@ -256,7 +267,7 @@ export class CarAnim implements CarListener {
 		this.lastThrottle = car.throttle;
 		this.backfire = Math.max(this.backfire - dt, 0);
 
-		const offTrack = car.surface === Surface.GRASS || car.surface === Surface.GRAVEL;
+		const offTrack = isOffRoad(car.surface);
 		// Tyre smoke: sliding sideways, spinning the rears off the line, or a burnout on the grid.
 		const wheelspin = car.throttle > 0.9 && avx < 14 && this.accF > 5;
 		const smoking =
@@ -320,7 +331,7 @@ export class CarAnim implements CarListener {
 		this.chassis.rotation.z = lerp(this.prevSway[2]!, this.sway[2]!, alpha);
 		this.chassis.scale.set(thin, stretch, thin * (1 + 0.06 * clamp(spd / TOP_SPEED, 0, 1)));
 
-		const head = this.parts.get('Driver')!;
+		const { head, flame } = this;
 		head.rotation.set(this.nod, this.look, this.lean);
 		// A squash pushes the head out.
 		head.scale.setScalar(hideDriver ? 0 : 1 + Math.max(-heave, 0) * 0.6);
@@ -330,16 +341,15 @@ export class CarAnim implements CarListener {
 		open *= lerp(1, 0.6, clamp((spd - 60) / 30, 0, 1));
 		if (car.finished && this.clock % 1.6 < 1.2) open = 0.35; // happy squint
 		const wide = 1 + this.surprise * 0.5;
-		this.parts.get('Eyes')!.scale.set(wide, open * wide, wide);
-		const pupils = this.parts.get('Pupils')!.position.copy(this.pupilRest);
+		this.eyes.scale.set(wide, open * wide, wide);
+		const pupils = this.pupils.position.copy(this.pupilRest);
 		if (this.dizzy > 0) {
 			pupils.x += Math.cos(this.clock * 15) * 0.03;
 			pupils.y += Math.sin(this.clock * 15) * 0.03;
 		} else pupils.x -= this.look * 0.09;
 
-		this.parts.get('Antenna')!.rotation.set(this.whipX, 0, this.whipZ);
+		this.antenna.rotation.set(this.whipX, 0, this.whipZ);
 
-		const flame = this.parts.get('Flame')!;
 		if (this.backfire > 0) {
 			const life = this.backfire / FLAME_TIME;
 			const f = life * rand(0.8, 1.2) * this.backfireSize;
@@ -349,7 +359,7 @@ export class CarAnim implements CarListener {
 		const steerAngle = wheelAngle(car.steer, Math.abs(vx));
 		const onKerb = car.surface === Surface.KERB && Math.abs(vx) > 4;
 		for (let k = 0; k < 4; k++) {
-			const wheel = this.parts.get(WHEELS[k]!)!;
+			const wheel = this.wheels[k]!;
 			wheel.rotation.set(this.spin[k]!, k < 2 ? steerAngle : 0, 0);
 			// Wheels on the kerb side chatter up and down with the stripes.
 			const chatter = onKerb && wheel.position.x < 0 === car.lateral > 0;
@@ -367,31 +377,32 @@ const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 export class CarsView {
 	readonly group = new THREE.Group();
 	readonly anims: CarAnim[];
-	private readonly batches: { part: string; mesh: THREE.InstancedMesh }[] = [];
+	/** A draw call per mesh of a part, and each car's place for that part. */
+	private readonly batches: { mesh: THREE.InstancedMesh; nodes: THREE.Object3D[] }[] = [];
 	private readonly labels: THREE.Sprite[] = [];
 
 	constructor(model: THREE.Object3D, cars: readonly Car[], labels: boolean) {
 		this.anims = cars.map((car) => new CarAnim(car, model));
-		const color = new THREE.Color();
 		livery ??= paint(0xffffff);
 		for (const name of this.anims[0]?.parts.keys() ?? []) {
+			const nodes = this.anims.map((a) => a.parts.get(name)!);
 			model.getObjectByName(name)!.traverse((node) => {
 				if (!(node instanceof THREE.Mesh)) return;
-				const source = (node.material as THREE.Material).name;
-				const slot = source === 'Paint' ? 0 : source === 'Accent' ? 1 : null;
-				const material =
-					slot !== null ? livery! : (named(source) ?? (node.material as THREE.Material));
-				const mesh = new THREE.InstancedMesh(node.geometry, material, cars.length);
-				mesh.name = `${name}/${source}`;
+				const source = node.material as THREE.Material;
+				const slot = source.name === 'Paint' ? 0 : source.name === 'Accent' ? 1 : null;
+				const mesh =
+					slot === null
+						? instances(node, shared(source, true), cars.length)
+						: instances(node, livery!, cars.length, (i, out) =>
+								out.setHex(teamColors(cars[i]!.team)[slot])
+							);
+				mesh.name = `${name}/${source.name}`;
 				mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 				mesh.frustumCulled = false; // the cars are spread over the track and move every frame
-				mesh.matrixAutoUpdate = false;
 				mesh.castShadow = !NO_SHADOW.has(name);
 				mesh.receiveShadow = name !== 'Flame';
-				if (slot !== null)
-					cars.forEach((car, i) => mesh.setColorAt(i, color.setHex(teamColors(car.team)[slot])));
 				this.group.add(mesh);
-				this.batches.push({ part: name, mesh });
+				this.batches.push({ mesh, nodes });
 			});
 		}
 		if (labels)
@@ -413,10 +424,9 @@ export class CarsView {
 	/** `followed` is the camera's car: no name tag over it, and no driver when seen from the cockpit. */
 	pose(alpha: number, followed: Car | null, cockpit: boolean): void {
 		for (const a of this.anims) a.pose(alpha, cockpit && a.car === followed);
-		for (const { part, mesh } of this.batches) {
-			this.anims.forEach((a, i) =>
-				mesh.setMatrixAt(i, a.visible ? a.parts.get(part)!.matrixWorld : HIDDEN)
-			);
+		for (const { mesh, nodes } of this.batches) {
+			for (let i = 0; i < nodes.length; i++)
+				mesh.setMatrixAt(i, this.anims[i]!.visible ? nodes[i]!.matrixWorld : HIDDEN);
 			mesh.instanceMatrix.needsUpdate = true;
 		}
 	}

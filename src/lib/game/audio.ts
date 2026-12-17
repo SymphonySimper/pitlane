@@ -4,7 +4,7 @@
 
 import type * as THREE from 'three';
 import { REDLINE, Surface } from '#lib/sim/physics.ts';
-import { clamp, lerp } from '#lib/sim/math.ts';
+import { clamp, lerp, rand } from '#lib/sim/math.ts';
 import { loadSound } from './assets.ts';
 import type { CarAnim } from './carView.ts';
 
@@ -86,7 +86,7 @@ export class GameAudio {
 
 	impact(strength: number, anim: CarAnim, followed: boolean): void {
 		const gain = clamp(strength / 15, 0.15, 1) * 0.5;
-		this.shot('impact', gain, 0.85 + Math.random() * 0.3, followed ? null : anim);
+		this.shot('impact', gain, rand(0.85, 1.15), followed ? null : anim);
 	}
 
 	private shot(name: Sound, gain: number, pitch: number, at: CarAnim | null): void {

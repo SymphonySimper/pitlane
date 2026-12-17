@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { Surface } from '#lib/sim/physics.ts';
-import { clamp, lerpAngle, moveToward, smooth } from '#lib/sim/math.ts';
+import { clamp, lerpAngle, moveToward, rand, smooth } from '#lib/sim/math.ts';
 import type { CarAnim } from './carView.ts';
 
 export const View = { CHASE: 0, FAR: 1, COCKPIT: 2 } as const;
@@ -58,8 +58,8 @@ export class ChaseCamera {
 		if (car.surface !== Surface.ASPHALT && spd > 8)
 			this.shake(car.surface === Surface.KERB ? 0.015 : 0.03);
 		this.shakeAmount = moveToward(this.shakeAmount, 0, dt * 0.4);
-		const jx = (Math.random() * 2 - 1) * this.shakeAmount;
-		const jy = (Math.random() * 2 - 1) * this.shakeAmount;
+		const jx = rand(-1, 1) * this.shakeAmount;
+		const jy = rand(-1, 1) * this.shakeAmount;
 		const cam = this.camera;
 
 		if (this.view === View.COCKPIT) {

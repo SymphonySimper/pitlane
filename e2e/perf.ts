@@ -1,8 +1,10 @@
 // How fast the game can go: a 12-car race with the frame rate uncapped, at 1080p, per track and quality.
 // Also the main-thread time per frame with the CPU slowed 6x, as on a cheap laptop.
+// Compare script times: once those are short, frames queue up for the GPU and come in bursts, which the 99%
+// figure shows and a display's own rate never would.
 //   node e2e/perf.ts [url]
 import { chromium } from 'playwright-core';
-import { base, executablePath, gpuArgs } from './browser.ts';
+import { base, executablePath, gpuArgs, racing } from './browser.ts';
 
 const browser = await chromium.launch({
 	executablePath,
@@ -20,7 +22,7 @@ for (const [track, quality, slow] of [
 	const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
 	const page = await context.newPage();
 	await page.goto(`${base}/?mute&stats&spectate&track=${track}&laps=3&bots=11&quality=${quality}`);
-	await page.waitForFunction(() => (globalThis as any).pitlane?.hud.phase === 2);
+	await racing(page);
 	const cdp = await context.newCDPSession(page);
 	await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
 	await page.waitForTimeout(5000);
