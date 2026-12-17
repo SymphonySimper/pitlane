@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Pitlane HUD mock-ups</title>
+		<style>
+			@font-face {
+				font-family: Fredoka;
+				src: url('assets/fredoka.woff2') format('woff2');
+				font-weight: 300 700;
+				font-stretch: 75% 125%;
+			}
+			:root {
+				--ink: #1a2138;
+				--soft: #545d78;
+				--paper: #f6ecd6;
+				--card: #fffaf0;
+				--red: #e0262d;
+				--kerb: repeating-linear-gradient(90deg, var(--red) 0 44px, #fff 44px 88px);
+			}
+			* {
+				box-sizing: border-box;
+			}
+			html:has(.wrap) {
+				scroll-behavior: smooth;
+				scrollbar-gutter: stable;
+			}
+			body {
+				margin: 0;
+				background: var(--paper);
+				color: var(--ink);
+				font:
+					500 18px/1.45 Fredoka,
+					sans-serif;
+			}
+			.hud {
+				display: block;
+				width: 100%;
+				height: auto;
+				font-family: Fredoka, sans-serif;
+			}
+			h1,
+			h2,
+			h3,
+			p,
+			dl,
+			dd,
+			figure {
+				margin: 0;
+			}
+			a {
+				color: inherit;
+			}
+			a:focus-visible {
+				outline: 4px solid #2f7cf6;
+				outline-offset: 4px;
+			}
+
+			/* Gallery */
+			.top {
+				border-top: 14px solid;
+				border-image: var(--kerb) 14;
+			}
+			.wrap {
+				width: min(1280px, 100% - 48px);
+				margin: 0 auto;
+			}
+			.intro {
+				padding: 52px 0 36px;
+			}
+			h1 {
+				font-size: clamp(44px, 6vw, 76px);
+				font-weight: 700;
+				font-stretch: 110%;
+				line-height: 1;
+			}
+			.intro p {
+				max-width: 56ch;
+				margin-top: 14px;
+				color: var(--soft);
+			}
+			h2 {
+				font-size: 38px;
+				font-weight: 700;
+				line-height: 1.1;
+			}
+			.screen {
+				display: block;
+				overflow: hidden;
+				border: 6px solid var(--ink);
+				border-radius: 20px;
+				background: var(--ink);
+				box-shadow: 0 10px 0 rgb(26 33 56 / 0.16);
+			}
+			.phone {
+				display: block;
+				padding: 12px 26px;
+				border-radius: 42px;
+				background: var(--ink);
+				box-shadow: 0 10px 0 rgb(26 33 56 / 0.16);
+			}
+			.phone .hud {
+				border-radius: 20px;
+			}
+			.pair {
+				display: grid;
+				grid-template-columns: minmax(0, 896px) minmax(0, 1fr);
+				gap: 40px;
+				align-items: center;
+				margin-top: 34px;
+			}
+			dt {
+				font-weight: 700;
+			}
+			dd {
+				margin-bottom: 14px;
+				color: var(--soft);
+			}
+			dd:last-child {
+				margin-bottom: 0;
+			}
+			.extra {
+				padding: 48px 0 84px;
+			}
+			.extra h2 {
+				margin-bottom: 8px;
+			}
+			.extra p {
+				max-width: 64ch;
+				color: var(--soft);
+			}
+
+			.marker {
+				display: grid;
+				grid-template-columns: 240px minmax(0, 1fr);
+				gap: 32px;
+				align-items: center;
+				padding-top: 0;
+			}
+			.marker .hud {
+				max-width: 240px;
+				border: 5px solid var(--ink);
+				border-radius: 20px;
+			}
+			.layouts {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 32px;
+				margin: 26px 0 30px;
+			}
+			.layouts .phone {
+				padding: 9px 18px;
+				border-radius: 32px;
+			}
+			.layouts figcaption {
+				margin-top: 18px;
+				font-weight: 700;
+				text-align: center;
+			}
+			.rules {
+				display: grid;
+				grid-template-columns: max-content minmax(0, 1fr);
+				gap: 8px 24px;
+			}
+			.rules dd {
+				margin: 0;
+			}
+
+			@media (max-width: 1000px) {
+				.layouts,
+				.marker,
+				.pair {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				.marker,
+				.pair {
+					gap: 26px;
+				}
+			}
+
+			/* Contact sheets */
+			.sheet {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 44px 40px;
+				width: 2000px;
+				padding: 48px;
+			}
+			.sheet figcaption {
+				display: flex;
+				gap: 16px;
+				align-items: baseline;
+				margin-bottom: 12px;
+				font-size: 40px;
+				font-weight: 700;
+				line-height: 1;
+			}
+			.sheet .extra {
+				align-self: center;
+				padding: 0 24px;
+			}
+			.sheet .extra p {
+				font-size: 24px;
+			}
+			.sheet .rules {
+				margin-top: 22px;
+				font-size: 25px;
+				gap: 14px 28px;
+			}
+		</style>
+	</head>
+	<body>
+		<script src="hud/track.js"></script>
+		<script src="hud/kit.js"></script>
+		<script src="hud/defs.js"></script>
+		<script src="hud/road.js"></script>
+		<script>
+			const notes = [
+				[
+					'Top left',
+					'The running order, five drivers on desktop and three on the phone, with you in gold.'
+				],
+				['Top right', 'The map, with this lap, the lap count and your best lap under it.'],
+				[
+					'Bottom',
+					'Speed, gear and revs in the centre. Boost on the right, above Gas on the phone.'
+				],
+				['Phone only', 'Pause and respawn, top centre.']
+			];
+
+			const marker = `
+				<div class="extra marker">
+					${FRAMES['pc-1'].replace(/viewBox="[^"]*"/, 'viewBox="1410 74 96 96"')}
+					<div>
+						<h2>You on the map</h2>
+						<p>A larger white puck with an ink ring. It is larger than the other cars, which are round dots in
+							their own colours. The road behind it turns gold as the lap goes by.</p>
+					</div>
+				</div>`;
+
+			// The phone with everything dimmed but the thumbs' areas. `flip` is the left-handed layout.
+			const thumbs = (flip) => {
+				const at = THUMBS(flip);
+				const zone = (x, y, w, h) => [flip ? 844 - x - w : x, y, w, h];
+				const zones = [
+					zone(47, 168, 236, 204),
+					zone(723, 288, 77, 84),
+					zone(640, 288, 73, 84),
+					zone(700, 184, 100, 94),
+					zone(373, 8, 44, 44),
+					zone(427, 8, 44, 44)
+				];
+				const hole = ([x, y, w, h]) =>
+					`M${x + 16} ${y}h${w - 32}a16 16 0 0 1 16 16v${h - 32}a16 16 0 0 1 -16 16h${32 - w}a16 16 0 0 1 -16 -16v${32 - h}a16 16 0 0 1 16 -16Z`;
+				const label = (x, y, title, how) =>
+					air(at.x(x), y, title, { size: 23, fill: '#ffcf33', anchor: 'middle' }) +
+					air(at.x(x), y + 19, how, { size: 15, weight: 600, anchor: 'middle' });
+				const art =
+					path(
+						`M0 0H844V390H0Z${zones.map(hole).join('')}`,
+						'#10172c',
+						'fill-rule="evenodd" opacity=".72"'
+					) +
+					each(zones, (z) => line(hole(z), '#fff', 3, 'stroke-dasharray="8 8"')) +
+					label(422, 76, 'Pause and respawn', 'Away from both thumbs') +
+					label(165, 190, 'Steer', 'Land anywhere in this area') +
+					label(596, 200, 'Boost', 'Roll up from Gas') +
+					label(580, 254, 'Pedals', 'Gas outside, Brake inside');
+				return FRAMES[flip ? 'm-1-mirrored' : 'm-1'].replace('</svg>', `${art}</svg>`);
+			};
+
+			const rules = `
+				<dl class="rules">
+					<dt>Steer</dt><dd>Left thumb, left and right only. The stick comes to wherever the thumb lands.</dd>
+					<dt>Drift</dt><dd>Tap Brake while steering. Two thumbs, so the steering angle stays put.</dd>
+					<dt>Reverse</dt><dd>Hold Brake once you have stopped.</dd>
+					<dt>Left-handed</dt><dd>A setting swaps the two sides. The rest of the screen stays as it is.</dd>
+				</dl>`;
+
+			const controls = `
+				<div class="extra">
+					<h2>Steer left, pedals right</h2>
+					<p>Dashed lines show what each thumb can touch, which is more than what is drawn.</p>
+					<div class="layouts">
+						<figure><div class="phone">${thumbs(false)}</div><figcaption>Default</figcaption></figure>
+						<figure><div class="phone">${thumbs(true)}</div><figcaption>Left-handed setting</figcaption></figure>
+					</div>
+					${rules}
+				</div>`;
+
+			const gallery = () => `
+				<div class="top"></div>
+				<div class="wrap">
+					<div class="intro">
+						<h1>Pitlane HUD</h1>
+						<p>
+							Pop-up Road, the chosen design. The race comes first: small pieces in the corners, and the
+							road, the car and the horizon stay clear. Click a picture to see it at full size.
+						</p>
+					</div>
+					<a class="screen" href="?view=pc-1" title="Full size">${FRAMES['pc-1']}</a>
+					<div class="pair">
+						<a class="phone" href="?view=m-1" title="Full size">${FRAMES['m-1']}</a>
+						<dl>${notes.map(([term, text]) => `<dt>${term}</dt><dd>${text}</dd>`).join('')}</dl>
+					</div>
+					${controls}${marker}
+				</div>`;
+
+			const shown = (name, picture) =>
+				`<figure><figcaption>${name}</figcaption><div class="phone">${picture}</div></figure>`;
+			const sheet = () => `
+				<div class="sheet">
+					${shown('Pop-up Road on a phone', FRAMES['m-1'])}
+					<div class="extra"><h2>Steer left, pedals right</h2>${rules}</div>
+					${shown('Touch areas', thumbs(false))}
+					${shown('Left-handed setting', thumbs(true))}
+				</div>`;
+
+			// ?view= shows one frame at its own size, or the contact sheet. render.mjs uses it.
+			const view = new URLSearchParams(location.search).get('view');
+			const width = view?.startsWith('pc') ? 1600 : 844;
+			const page = FRAMES[view]
+				? `<div style="width: ${width}px">${FRAMES[view]}</div>`
+				: view === 'overview-mobile'
+					? sheet()
+					: gallery();
+			document.body.insertAdjacentHTML('beforeend', `${DEFS}<main>${page}</main>`);
+		</script>
+	</body>
+</html>
