@@ -7,7 +7,8 @@ import { errors, finish, open, out } from './browser.ts';
 const SIZES = [
 	[1600, 900],
 	[1280, 600],
-	[700, 420]
+	[700, 420],
+	[740, 360, true]
 ] as const;
 
 /** Where every box in the menu is. Elements that stay on screen must keep theirs. */
@@ -73,9 +74,9 @@ const watch = () => {
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 
-for (const [w, h] of SIZES) {
-	const size = `${w}x${h}`;
-	const page = await open('track=desert&laps=2&bots=9', w, h, watch);
+for (const [w, h, touch] of SIZES) {
+	const size = `${w}x${h}${touch ? ' touch' : ''}`;
+	const page = await open('track=desert&laps=2&bots=9', w, h, watch, touch);
 	await page.locator('main').waitFor();
 	await page.waitForTimeout(2500);
 	await shifts(page, `${size} first load`);
@@ -131,7 +132,7 @@ for (const [w, h] of SIZES) {
 		await page.getByText('Copied!').waitFor();
 	});
 	const code = new URL(page.url()).searchParams.get('room');
-	const friend = await open(`room=${code}&team=3`, w, h, watch);
+	const friend = await open(`room=${code}&team=3`, w, h, watch, touch);
 	await friend.getByRole('dialog').waitFor();
 	await friend.screenshot({ path: `${out}/invite-${size}.png` });
 	await steady(friend, `${size} invited`, () =>

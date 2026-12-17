@@ -17,15 +17,19 @@ let browser: Browser | undefined;
 /** Errors any page logged. */
 export const errors: string[] = [];
 
-/** Open the game in its own profile, so each page has its own settings. */
+/** Open the game in its own profile, so each page has its own settings. Pass `touch` for a phone. */
 export async function open(
 	query: string,
 	width = 1600,
 	height = 900,
-	init?: () => void
+	init?: () => void,
+	touch = false
 ): Promise<Page> {
 	browser ??= await chromium.launch({ executablePath, args: gpuArgs });
-	const context = await browser.newContext({ viewport: { width, height } });
+	const context = await browser.newContext({
+		viewport: { width, height },
+		...(touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 1 } : {})
+	});
 	if (init) await context.addInitScript(init);
 	const page = await context.newPage();
 	page.on('console', (m) => {

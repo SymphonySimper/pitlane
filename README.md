@@ -111,6 +111,7 @@ just dev       # hot reload on http://localhost:5173 (run `just server` too for 
 just check     # types, formatting, unit tests
 just e2e       # a whole online session in headless browsers, against a running `just serve`
 just layout    # fails if anything in the menu, lobby or HUD moves by itself
+just mobile    # phone landscape: rotate gate, menu fit and touch controls in e2e/out/
 just shots     # screenshots of every track in e2e/out/
 just perf      # uncapped frame rates
 just models    # rebuild the car, props and tracks with Baku (`ba` on PATH)

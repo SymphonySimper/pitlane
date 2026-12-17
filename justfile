@@ -44,6 +44,10 @@ e2e:
 layout:
     {{ dev }} node e2e/layout.ts {{ url }}
 
+# Phones in landscape: rotate gate, menu fit, touch controls and item tap (needs `just serve`)
+mobile:
+    {{ dev }} node e2e/mobile.ts {{ url }}
+
 # Screenshots of the menu and every track in e2e/out/ (needs `just serve` running)
 shots:
     {{ dev }} node e2e/shots.ts {{ url }}
