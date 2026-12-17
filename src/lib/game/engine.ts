@@ -80,6 +80,12 @@ export class Engine {
 	fps = 0;
 
 	private readonly renderer: THREE.WebGLRenderer;
+	/** Draws only the player's car over the menu page, so it can cross the panel's edge. */
+	private readonly heroRenderer: THREE.WebGLRenderer | null = null;
+	private readonly heroCamera = new THREE.PerspectiveCamera(50, 1, 0.1, 3200);
+	private readonly heroShift = new THREE.Matrix4();
+	private heroBatches: THREE.InstancedMesh[] = [];
+	private heroCount = 1;
 	private readonly hooks: EngineHooks;
 	private readonly input: Input;
 	private readonly chase = new ChaseCamera();
@@ -89,8 +95,8 @@ export class Engine {
 	private view: View3D | null = null;
 	private online = false;
 	private backdrop: { x: number; z: number } | null = null;
+	private menuDir = { x: 0, z: 0 };
 	private readonly backdropFocus = new THREE.Vector3();
-	private orbit = 0;
 	private last = 0;
 	private acc = 0;
 	private clock = 0;
@@ -107,7 +113,12 @@ export class Engine {
 	private bestStep = 0;
 	private readonly abort = new AbortController();
 
-	constructor(canvas: HTMLCanvasElement, hooks: EngineHooks, quality: Quality) {
+	constructor(
+		canvas: HTMLCanvasElement,
+		hooks: EngineHooks,
+		quality: Quality,
+		heroCanvas?: HTMLCanvasElement | null
+	) {
 		this.hooks = hooks;
 		this.renderer = new THREE.WebGLRenderer({
 			canvas,
@@ -119,6 +130,18 @@ export class Engine {
 		this.renderer.shadowMap.type = THREE.PCFShadowMap;
 		this.renderer.toneMapping = THREE.CustomToneMapping; // see materials.ts
 		this.renderer.info.autoReset = true;
+		if (heroCanvas) {
+			this.heroRenderer = new THREE.WebGLRenderer({
+				canvas: heroCanvas,
+				alpha: true,
+				antialias: quality !== 'low',
+				powerPreference: 'high-performance',
+				stencil: false
+			});
+			this.heroRenderer.toneMapping = THREE.CustomToneMapping;
+			this.heroRenderer.setClearColor(0x000000, 0);
+			this.heroCamera.layers.set(1);
+		}
 		this.input = new Input(
 			() => this.race !== null,
 			(a) => this.onAction(a)
@@ -137,6 +160,7 @@ export class Engine {
 		this.audio.stop();
 		this.clear();
 		this.renderer.dispose();
+		this.heroRenderer?.dispose();
 	}
 
 	// --- Display --------------------------------------------------------------
@@ -169,9 +193,15 @@ export class Engine {
 		const native = Math.min(window.devicePixelRatio, this.quality === 'low' ? 1 : 2);
 		this.renderer.setPixelRatio(native * SCALES[this.scaleStep]!);
 		this.renderer.setSize(w, h, false);
+		this.heroRenderer?.setPixelRatio(native * SCALES[this.scaleStep]!);
+		this.heroRenderer?.setSize(w, h, false);
 		this.menuRect = this.readMenuRect();
 		this.chase.camera.aspect = w / Math.max(h, 1);
 		this.chase.camera.updateProjectionMatrix();
+		const touch =
+			typeof matchMedia !== 'undefined' &&
+			matchMedia('(hover: none) and (pointer: coarse)').matches;
+		this.menuCamera.fov = touch ? 46 : 56;
 		this.menuCamera.aspect = this.menuRect
 			? this.menuRect.w / Math.max(this.menuRect.h, 1)
 			: w / Math.max(h, 1);
@@ -223,6 +253,7 @@ export class Engine {
 	private clear(): void {
 		const v = this.view;
 		this.view = null;
+		this.heroBatches = [];
 		if (!v) return;
 		v.cars.dispose();
 		v.items?.dispose();
@@ -282,9 +313,20 @@ export class Engine {
 		this.clear();
 		this.view = view;
 		this.acc = 0;
-		const front = track.grid[0]!.pos;
-		const back = track.grid[3]!.pos;
-		this.backdrop = { x: (front.x + back.x) / 2, z: (front.y + back.y) / 2 };
+		if (this.heroRenderer) {
+			view.scene.traverse((node) => {
+				if (node instanceof THREE.Light) node.layers.enable(1);
+			});
+			view.cars.group.traverse((node) => {
+				if (!(node instanceof THREE.InstancedMesh)) return;
+				node.layers.enable(1);
+				this.heroBatches.push(node);
+				this.heroCount = node.count;
+			});
+		}
+		const pole = track.grid[0]!;
+		this.backdrop = { x: pole.pos.x, z: pole.pos.y };
+		this.menuDir = { x: pole.dir.x, z: pole.dir.y };
 	}
 
 	/** Load a race. Resolves to false when something else was started meanwhile. */
@@ -411,13 +453,22 @@ export class Engine {
 		} else {
 			camera = this.menuCamera;
 			const { x, z } = this.backdrop!;
-			this.orbit += dt * 0.06;
-			camera.position.set(
-				x + Math.cos(this.orbit) * 15,
-				4 + Math.sin(this.orbit * 0.7),
-				z + Math.sin(this.orbit) * 15
-			);
-			camera.lookAt(x, 0.6, z);
+			const dir = this.menuDir;
+			const touch =
+				typeof matchMedia !== 'undefined' &&
+				matchMedia('(hover: none) and (pointer: coarse)').matches;
+			const shot = touch
+				? { f: 6.2, s: -3, h0: 1.35, lf: 0.4, ls: -1.75, lh: 1.05, roll: 5 }
+				: { f: 5, s: -2.5, h0: 1.05, lf: 0.3, ls: -0.5, lh: 1.15, roll: 6 };
+			const at = (f: number, side: number, h: number): [number, number, number] => [
+				x + dir.x * f + dir.z * side,
+				h,
+				z + dir.z * f - dir.x * side
+			];
+			camera.position.set(...at(shot.f, shot.s, shot.h0));
+			camera.up.set(0, 1, 0);
+			camera.lookAt(...at(shot.lf, shot.ls, shot.lh));
+			camera.rotateZ((shot.roll * Math.PI) / 180);
 			this.acc += dt;
 			while (this.acc >= TICK) {
 				this.acc -= TICK;
@@ -433,6 +484,9 @@ export class Engine {
 		}
 		view.particles.resize(this.renderer.domElement.height, camera.fov);
 		const rect = this.race ? null : this.menuRect;
+		if (!this.race && this.heroRenderer && rect && this.heroBatches.length) {
+			this.drawHero(view.scene, camera, rect);
+		}
 		if (rect) {
 			const cssH = this.renderer.domElement.clientHeight;
 			const y = cssH - rect.y - rect.h;
@@ -449,6 +503,35 @@ export class Engine {
 			);
 		}
 		this.renderer.render(view.scene, camera);
+	}
+
+	/** Draw just the player's car over the full page, in the same place as in the comic panel. */
+	private drawHero(
+		scene: THREE.Scene,
+		camera: THREE.PerspectiveCamera,
+		rect: { x: number; y: number; w: number; h: number }
+	): void {
+		const renderer = this.heroRenderer!;
+		const w = renderer.domElement.clientWidth;
+		const h = renderer.domElement.clientHeight;
+		if (w <= 0 || h <= 0) return;
+		for (const mesh of this.heroBatches) mesh.count = 1;
+		this.heroCamera.position.copy(camera.position);
+		this.heroCamera.quaternion.copy(camera.quaternion);
+		this.heroCamera.updateMatrixWorld();
+		const sx = rect.w / w;
+		const sy = rect.h / h;
+		const tx = (2 * rect.x) / w + sx - 1;
+		const yBottom = h - rect.y - rect.h;
+		const ty = (2 * yBottom) / h + sy - 1;
+		this.heroShift.set(sx, 0, 0, tx, 0, sy, 0, ty, 0, 0, 1, 0, 0, 0, 0, 1);
+		this.heroCamera.projectionMatrix.copy(this.heroShift).multiply(camera.projectionMatrix);
+		this.heroCamera.projectionMatrixInverse.copy(this.heroCamera.projectionMatrix).invert();
+		renderer.setScissorTest(false);
+		renderer.setViewport(0, 0, w, h);
+		renderer.clear();
+		renderer.render(scene, this.heroCamera);
+		for (const mesh of this.heroBatches) mesh.count = this.heroCount;
 	}
 
 	private advance(race: Race, view: View3D, elapsed: number): void {

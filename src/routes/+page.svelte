@@ -15,6 +15,10 @@
 		return () => app.engine?.dispose();
 	}
 
+	function heroCanvas(node: HTMLCanvasElement) {
+		app.attachHero(node);
+	}
+
 	// The renderer switches between the menu's comic panel and the full-screen race.
 	$effect(() => {
 		void app.screen;
@@ -33,6 +37,7 @@
 	{#if app.screen === 'menu'}
 		<div class="paper-bg" aria-hidden="true"></div>
 	{/if}
+	<canvas class="hero-car" class:show={app.screen === 'menu'} {@attach heroCanvas}></canvas>
 	<canvas class:backdrop={app.screen === 'menu'} {@attach canvas}></canvas>
 
 	{#if app.screen === 'menu'}
@@ -89,6 +94,17 @@
 	canvas.backdrop {
 		clip-path: var(--comic-clip, polygon(0 0, 0 0, 0 0, 0 0));
 		pointer-events: none;
+	}
+
+	/* The player's car only, drawn over the page so it can break out of the panel. */
+	.hero-car {
+		display: none;
+		z-index: 2;
+		pointer-events: none;
+	}
+
+	.hero-car.show {
+		display: block;
 	}
 
 	.loading {

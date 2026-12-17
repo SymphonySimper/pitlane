@@ -59,6 +59,7 @@ class App {
 	);
 
 	engine: Engine | null = null;
+	private heroCanvas: HTMLCanvasElement | null = null;
 	private net: Net | null = null;
 	private messageTimer: ReturnType<typeof setTimeout> | undefined;
 	private towerTimer = 0;
@@ -73,6 +74,11 @@ class App {
 
 	// --- Start-up ---------------------------------------------------------------
 
+	/** The transparent canvas above the menu page, where the player's car breaks out of its panel. */
+	attachHero(canvas: HTMLCanvasElement): void {
+		this.heroCanvas = canvas;
+	}
+
 	async boot(canvas: HTMLCanvasElement): Promise<void> {
 		this.loading = 'Loading';
 		try {
@@ -84,7 +90,8 @@ class App {
 					hud: () => this.updateHud(),
 					states: (data) => this.net?.sendStates(data)
 				},
-				settings.quality
+				settings.quality,
+				this.heroCanvas
 			);
 		} catch (e) {
 			console.error(e);
