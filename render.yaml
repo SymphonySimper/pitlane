@@ -12,3 +12,6 @@ services:
     buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm build
     startCommand: node server/main.ts
     healthCheckPath: /
+    domains:
+      - pitlane.p1a.in
+    renderSubdomainPolicy: disabled

@@ -10,7 +10,7 @@ filling the grid:
 | Frosty Pass (`snow`)     | Snowbanks, pine forest, snowmen and a frozen lake              | 2.7 km |
 | Coconut Cove (`tropic`)  | A palm island in the sea, with a beach, a lagoon and a volcano | 3.1 km |
 
-Play it at **<https://pitlane-sa1g.onrender.com>** (give it a minute if it was asleep).
+Play it at **<https://pitlane.p1a.in>** (give it a minute if it was asleep).
 
 Built with three.js (WebGL 2), SvelteKit 3 and a small Node server. The first visit downloads about 1 MB.
 
