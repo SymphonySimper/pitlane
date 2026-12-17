@@ -15,7 +15,7 @@ import { loadCircuit, loadGLB } from './assets.ts';
 import { GameAudio, type OneShot } from './audio.ts';
 import { ChaseCamera, View } from './camera.ts';
 import { CarsView } from './carView.ts';
-import { Input, type Action } from './input.ts';
+import { Input, type Action, type TouchControl } from './input.ts';
 import { ItemsView } from './itemsView.ts';
 import { time } from './materials.ts';
 import { Particles } from './particles.ts';
@@ -334,6 +334,20 @@ export class Engine {
 		else if (action === 'respawn') {
 			if (!this.frozen && this.race?.respawnPlayer()) this.chase.snap();
 		} else this.hooks.action(action);
+	}
+
+	/** Hold or release a touch driving button. */
+	setTouch(control: TouchControl, on: boolean): void {
+		this.input.setTouch(control, on);
+	}
+
+	clearTouch(): void {
+		this.input.clearTouch();
+	}
+
+	/** Run an action as if it came from a key or gamepad button. */
+	act(action: Action): void {
+		this.onAction(action);
 	}
 
 	// --- Frame ----------------------------------------------------------------

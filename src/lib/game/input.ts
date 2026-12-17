@@ -5,6 +5,8 @@ import { clamp } from '#lib/sim/math.ts';
 import type { PlayerInput } from '#lib/sim/race.ts';
 
 export type Action = 'camera' | 'respawn' | 'pause' | 'timing' | 'item' | 'mute' | 'fullscreen';
+/** Driving controls held on the touch screen. */
+export type TouchControl = 'left' | 'right' | 'throttle' | 'brake';
 
 const DRIVE: Record<string, 'left' | 'right' | 'throttle' | 'brake'> = {
 	KeyW: 'throttle',
@@ -42,6 +44,12 @@ const deadzone = (v: number): number =>
 export class Input {
 	private readonly held = new Set<string>();
 	private readonly padHeld = new Set<number>();
+	private readonly touch: Record<TouchControl, boolean> = {
+		left: false,
+		right: false,
+		throttle: false,
+		brake: false
+	};
 	private readonly onAction: (action: Action) => void;
 	/** Whether the keys drive a car right now, rather than the menu. */
 	private readonly racing: () => boolean;
@@ -53,7 +61,23 @@ export class Input {
 		const { signal } = this.abort;
 		window.addEventListener('keydown', (e) => this.down(e), { signal });
 		window.addEventListener('keyup', (e) => this.held.delete(e.code), { signal });
-		window.addEventListener('blur', () => this.held.clear(), { signal });
+		window.addEventListener(
+			'blur',
+			() => {
+				this.held.clear();
+				this.clearTouch();
+			},
+			{ signal }
+		);
+	}
+
+	/** A driving button on the touch screen went down or up. */
+	setTouch(control: TouchControl, on: boolean): void {
+		this.touch[control] = on;
+	}
+
+	clearTouch(): void {
+		this.touch.left = this.touch.right = this.touch.throttle = this.touch.brake = false;
 	}
 
 	private down(e: KeyboardEvent): void {
@@ -79,11 +103,12 @@ export class Input {
 		return 0;
 	}
 
-	/** Read the keys and the first gamepad into `out`. */
+	/** Read the keys, touch buttons and the first gamepad into `out`. */
 	poll(out: PlayerInput): void {
-		let steer = this.on('left') - this.on('right');
-		let throttle = this.on('throttle');
-		let brake = this.on('brake');
+		let steer =
+			this.on('left') - this.on('right') + Number(this.touch.left) - Number(this.touch.right);
+		let throttle = Math.max(this.on('throttle'), Number(this.touch.throttle));
+		let brake = Math.max(this.on('brake'), Number(this.touch.brake));
 		for (const pad of navigator.getGamepads?.() ?? []) {
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
 			const b = (i: number) => pad.buttons[i]?.value ?? 0;
