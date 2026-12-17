@@ -1,0 +1,96 @@
+@import '@fontsource-variable/fredoka';
+
+:root {
+	--panel: rgb(20 24 38 / 0.84);
+	--panel-edge: rgb(255 255 255 / 0.12);
+	--ink: #fff;
+	--soft: #bfc6d6;
+	--gold: #ffd84d;
+	--red: #f0323a;
+	--field: rgb(255 255 255 / 0.1);
+	color-scheme: dark;
+	font-family: 'Fredoka Variable', system-ui, sans-serif;
+	font-size: 100%;
+	font-weight: 500;
+	line-height: 1.35;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+	overflow: hidden;
+	background: #141826;
+	color: var(--ink);
+}
+
+h1,
+h2,
+p,
+ol,
+ul {
+	margin: 0;
+	padding: 0;
+}
+
+ol,
+ul {
+	list-style: none;
+}
+
+button,
+input {
+	font: inherit;
+	color: inherit;
+}
+
+button {
+	border: 0;
+	border-radius: 0.75rem;
+	padding: 0.6rem 1.1rem;
+	background: var(--field);
+	cursor: pointer;
+	transition:
+		transform 120ms,
+		background 120ms;
+}
+
+button:hover {
+	background: rgb(255 255 255 / 0.2);
+}
+
+button:active {
+	transform: scale(0.96);
+}
+
+button.primary {
+	background: var(--red);
+	font-size: 1.2rem;
+	font-weight: 600;
+}
+
+button.primary:hover {
+	background: #ff4b52;
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+:focus-visible {
+	outline: 3px solid var(--gold);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	button {
+		transition: none;
+	}
+}
