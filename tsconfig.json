@@ -1,0 +1,13 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"verbatimModuleSyntax": true,
+		"allowImportingTsExtensions": true,
+		"resolveJsonModule": true,
+		"skipLibCheck": true,
+		"types": ["$app/types", "vitest/importMeta", "node"]
+	},
+	"include": ["src", "server", "e2e", "tools/*.ts", "vite.config.ts"]
+}

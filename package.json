@@ -1,0 +1,44 @@
+{
+	"name": "pitlane",
+	"private": true,
+	"version": "0.1.0",
+	"type": "module",
+	"packageManager": "pnpm@12.9.0",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"engines": {
+		"node": "24.x"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build && node tools/compress.ts",
+		"preview": "vite preview",
+		"server": "node server/main.ts",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"test": "vitest run",
+		"format": "prettier --write .",
+		"prepare": "svelte-kit sync || echo ''"
+	},
+	"dependencies": {
+		"@fontsource-variable/fredoka": "5.3.1",
+		"three": "0.187.0",
+		"ws": "8.23.2"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-static": "4.0.1",
+		"@sveltejs/kit": "3.5.3",
+		"@sveltejs/vite-plugin-svelte": "7.3.3",
+		"@types/node": "26.6.12",
+		"@types/three": "0.187.0",
+		"@types/ws": "8.18.2",
+		"playwright-core": "1.66.0",
+		"prettier": "3.10.3",
+		"prettier-plugin-svelte": "4.2.0",
+		"svelte": "5.61.1",
+		"svelte-check": "4.8.1",
+		"typescript": "6.0.3",
+		"vite": "8.4.4",
+		"vitest": "5.1.2"
+	}
+}

@@ -1,0 +1,6 @@
+build/
+.svelte-kit/
+static/
+pnpm-lock.yaml
+tools/baku/
+flake.lock
