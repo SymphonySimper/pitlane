@@ -38,22 +38,50 @@
 	button {
 		display: grid;
 		align-content: center;
-		width: 6.5rem;
-		height: 3.6rem;
+		width: 6.4rem;
+		height: 2.6rem;
 		padding: 0;
 		overflow: hidden;
-		line-height: 1.2;
+		border-color: rgb(255 216 77 / 0.34);
+		background:
+			linear-gradient(180deg, rgb(255 216 77 / 0.18), rgb(255 216 77 / 0.06)),
+			rgb(255 255 255 / 0.06);
+		line-height: 1.15;
 		text-align: center;
 	}
 
+	button:hover {
+		background:
+			linear-gradient(180deg, rgb(255 216 77 / 0.26), rgb(255 216 77 / 0.1)),
+			rgb(255 255 255 / 0.08);
+	}
+
 	strong {
-		font-size: 1.5rem;
+		font-size: 1.22rem;
 		font-weight: 700;
+		letter-spacing: 0.04em;
+		line-height: 1.15;
 		color: var(--gold);
 	}
 
 	span {
-		font-size: 0.85rem;
+		font-size: 0.72rem;
+		line-height: 1.15;
 		color: var(--soft);
+	}
+
+	@media (hover: none) and (pointer: coarse) {
+		button {
+			width: 5.4rem;
+			height: 2.45rem;
+		}
+
+		strong {
+			font-size: 1.06rem;
+		}
+
+		span {
+			font-size: 0.64rem;
+		}
 	}
 </style>

@@ -56,8 +56,11 @@ you again while you are still recovering.
 | M                             | Mute                                                      |
 | F                             | Full screen                                               |
 
-It needs a keyboard or a gamepad. The render scale drops by itself on a slow GPU. If it still isn't
-smooth, turn on **Low graphics** under "Settings and controls".
+It plays with a keyboard, a gamepad, or on a phone or tablet. Phones play in landscape: held upright the
+page asks you to turn it sideways (and can go full screen and lock the orientation). On a touch screen the
+arrows steer, **Gas** and **Brake** sit on the right, and the item slot, pause, camera, respawn and full
+screen buttons are all on screen. The render scale drops by itself on a slow GPU. If it still isn't smooth,
+turn on **Low graphics** under "Settings and controls".
 
 Options go after `?` in the URL, for example `?join&name=Sam`: `solo`, `spectate` (bots only), `room=CODE`,
 `join` (the open lobby) or `join=ADDRESS`, `server=ADDRESS`, `name=`, `team=`, `track=`, `laps=`, `bots=`,

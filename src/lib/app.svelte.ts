@@ -4,7 +4,7 @@
 import { replaceState } from '$app/navigation';
 import type { Engine } from '#lib/game/engine.ts';
 import { Net, socketUrl } from '#lib/game/net.ts';
-import type { Action } from '#lib/game/input.ts';
+import type { Action, TouchControl } from '#lib/game/input.ts';
 import { SERVER_PEER, isTrackId } from '#lib/sim/config.ts';
 import {
 	NEW_ROOM,
@@ -19,6 +19,11 @@ import { soloConfig, type RaceConfig } from '#lib/sim/setup.ts';
 import { emptyHud, readHud, towerRows, type TowerRow } from './hud.ts';
 import { options, saveSettings, settings } from './settings.svelte.ts';
 
+const canFullscreen = (): boolean =>
+	typeof document !== 'undefined' &&
+	Boolean(document.fullscreenEnabled) &&
+	typeof document.documentElement.requestFullscreen === 'function';
+
 class App {
 	screen = $state<'menu' | 'race'>('menu');
 	/** What is loading, if anything: shown over the canvas. */
@@ -26,7 +31,11 @@ class App {
 	notice = $state('');
 	connecting = $state(false);
 	paused = $state(false);
-	timing = $state(true);
+	/** Touch screens start with the short timing list so the tower leaves room for driving. */
+	timing = $state(
+		typeof matchMedia === 'undefined' || !matchMedia('(hover: none) and (pointer: coarse)').matches
+	);
+	readonly canFullscreen = canFullscreen();
 	message = $state({ text: '', id: 0 });
 	hud = $state(emptyHud());
 	tower = $state.raw<TowerRow[]>([]);
@@ -137,10 +146,52 @@ class App {
 		else if (a === 'timing') this.timing = !this.timing;
 		else if (a === 'item') this.useItem();
 		else if (a === 'mute') this.setVolume(settings.volume, !settings.muted);
-		else if (a === 'fullscreen') {
-			if (document.fullscreenElement) void document.exitFullscreen();
-			else void document.documentElement.requestFullscreen().catch(() => {});
+		else if (a === 'fullscreen') this.toggleFullscreen();
+	}
+
+	/** Touch driving buttons: steering, throttle and brake. */
+	touch(control: TouchControl, on: boolean): void {
+		this.engine?.setTouch(control, on);
+	}
+
+	clearTouch(): void {
+		this.engine?.clearTouch();
+	}
+
+	private async lockLandscape(): Promise<void> {
+		try {
+			const orientation = screen.orientation as ScreenOrientation & {
+				lock?: (kind: OrientationLockType) => Promise<void>;
+			};
+			await orientation?.lock?.('landscape');
+		} catch {
+			// Desktop browsers and iOS don't allow locking: the rotate prompt handles those.
 		}
+	}
+
+	/** Go full screen (and on a phone, ask for landscape) from a tap or the F key. */
+	toggleFullscreen(): void {
+		if (document.fullscreenElement) {
+			void document.exitFullscreen();
+			return;
+		}
+		const request = document.documentElement.requestFullscreen?.();
+		if (request) void request.then(() => this.lockLandscape()).catch(() => {});
+		else void this.lockLandscape();
+	}
+
+	/** From the rotate prompt: full screen and landscape where the browser allows it. */
+	landscape(): void {
+		if (document.fullscreenElement) void this.lockLandscape();
+		else this.toggleFullscreen();
+	}
+
+	camera(): void {
+		this.engine?.act('camera');
+	}
+
+	respawn(): void {
+		this.engine?.act('respawn');
 	}
 
 	setVolume(volume: number, muted: boolean): void {

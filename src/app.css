@@ -1,13 +1,19 @@
 @import '@fontsource-variable/fredoka';
 
 :root {
-	--panel: rgb(20 24 38 / 0.84);
-	--panel-edge: rgb(255 255 255 / 0.12);
+	--panel: rgb(16 21 35 / 0.9);
+	--panel-strong: rgb(16 21 35 / 0.95);
+	--panel-edge: rgb(255 255 255 / 0.13);
 	--ink: #fff;
-	--soft: #bfc6d6;
+	--soft: #c2cadf;
+	--muted: #96a1ba;
 	--gold: #ffd84d;
 	--red: #f0323a;
-	--field: rgb(255 255 255 / 0.1);
+	--blue: #2f7cf6;
+	--green: #38c96b;
+	--field: rgb(255 255 255 / 0.085);
+	--field-hi: rgb(255 255 255 / 0.16);
+	--panel-shadow: 0 18px 46px rgb(4 8 18 / 0.38), inset 0 1px 0 rgb(255 255 255 / 0.09);
 	color-scheme: dark;
 	font-family: 'Fredoka Variable', system-ui, sans-serif;
 	font-size: 100%;
@@ -25,8 +31,10 @@ html,
 body {
 	margin: 0;
 	height: 100%;
+	height: 100dvh;
 	overflow: hidden;
-	background: #141826;
+	touch-action: manipulation;
+	background: radial-gradient(circle at 50% 0%, #1f2944, transparent 55%), #101420;
 	color: var(--ink);
 }
 
@@ -53,52 +61,84 @@ input {
 input:is([type='text'], [type='number']) {
 	min-width: 0;
 	padding: 0.6rem 0.9rem;
-	border: 0;
-	border-radius: 0.75rem;
+	border: 1px solid transparent;
+	border-radius: 0.8rem;
 	background: var(--field);
-}
-
-input::placeholder {
-	color: #a9b1c4;
-}
-
-button {
-	border: 0;
-	border-radius: 0.75rem;
-	padding: 0.6rem 1.1rem;
-	background: var(--field);
-	cursor: pointer;
+	box-shadow:
+		inset 0 1px 2px rgb(0 0 0 / 0.22),
+		0 0 0 1px rgb(255 255 255 / 0.05);
 	transition:
-		transform 120ms,
+		border-color 120ms,
+		box-shadow 120ms,
 		background 120ms;
 }
 
+input:is([type='text'], [type='number']):focus {
+	outline: none;
+	border-color: rgb(255 216 77 / 0.8);
+	background: rgb(255 255 255 / 0.11);
+	box-shadow: 0 0 0 3px rgb(255 216 77 / 0.18);
+}
+
+input::placeholder {
+	color: #9ba5bd;
+}
+
+button {
+	padding: 0.62rem 1.05rem;
+	border: 1px solid rgb(255 255 255 / 0.1);
+	border-radius: 0.85rem;
+	background: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.07));
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.14),
+		0 2px 0 rgb(0 0 0 / 0.18);
+	cursor: pointer;
+	transition:
+		box-shadow 130ms,
+		filter 130ms,
+		transform 110ms;
+	-webkit-tap-highlight-color: transparent;
+}
+
 button:hover {
-	background: rgb(255 255 255 / 0.2);
+	background: linear-gradient(180deg, rgb(255 255 255 / 0.24), rgb(255 255 255 / 0.13));
 }
 
 button:active {
-	transform: scale(0.96);
+	transform: translateY(1px) scale(0.98);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
 }
 
 button.primary {
-	background: var(--red);
+	border-color: rgb(255 255 255 / 0.22);
+	background: linear-gradient(180deg, #ff5259, #e6212c);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.34),
+		0 3px 0 #9f1220,
+		0 8px 20px rgb(240 50 58 / 0.28);
 	font-size: 1.2rem;
 	font-weight: 600;
+	letter-spacing: 0.01em;
 }
 
 button.primary:hover {
-	background: #ff4b52;
+	filter: brightness(1.08);
 }
 
 button:disabled {
-	opacity: 0.5;
+	opacity: 0.48;
 	cursor: default;
+	filter: saturate(0.6);
+	box-shadow: none;
+}
+
+button:disabled:active {
+	transform: none;
 }
 
 [role='radio'][aria-checked='true'] {
 	box-shadow:
-		0 0 0 2px #141826,
+		0 0 0 2px #121724,
 		0 0 0 5px #fff;
 }
 
@@ -107,8 +147,42 @@ button:disabled {
 	outline-offset: 2px;
 }
 
+* {
+	scrollbar-width: thin;
+	scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+}
+
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+	border: 3px solid transparent;
+	border-radius: 999px;
+	background: rgb(255 255 255 / 0.24);
+	background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+@media (hover: none) and (pointer: coarse) {
+	html,
+	body {
+		overscroll-behavior: none;
+	}
+
+	button,
+	input {
+		-webkit-tap-highlight-color: transparent;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
-	button {
+	button,
+	input {
 		transition: none;
 	}
 }

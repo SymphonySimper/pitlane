@@ -22,9 +22,31 @@
 		top: 0.3rem;
 		left: 50%;
 		translate: -50%;
-		padding: 0.1rem 0.6rem;
-		border-radius: 0.5rem;
-		background: var(--panel);
-		font-size: 0.85rem;
+		display: grid;
+		place-items: center;
+		width: 23rem;
+		height: 1.2rem;
+		overflow: hidden;
+		padding: 0.16rem 0.65rem;
+		border: 1px solid rgb(255 255 255 / 0.1);
+		border-radius: 999px;
+		background: rgb(16 21 35 / 0.85);
+		font-size: 0.78rem;
+		line-height: 1;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+
+	@media (hover: none) and (pointer: coarse) {
+		output {
+			top: 46%;
+			right: 0.35rem;
+			left: auto;
+			translate: none;
+			width: 7.5rem;
+			height: 0.9rem;
+			padding: 0 0.4rem;
+			font-size: 0.55rem;
+		}
 	}
 </style>

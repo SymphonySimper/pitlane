@@ -43,6 +43,7 @@
 </script>
 
 <svg viewBox="0 0 {SIZE} {SIZE}" aria-hidden="true">
+	<rect class="back" x="2" y="2" width="196" height="196" rx="34" />
 	<path d={path} class="edge" />
 	<path d={path} class="road" />
 	<circle cx={x(t.px[0]!)} cy={y(t.py[0]!)} r="3.5" fill="#fff" />
@@ -63,7 +64,15 @@
 		left: 1rem;
 		bottom: 1rem;
 		width: 13rem;
+		border-radius: 2.2rem;
+		box-shadow: 0 8px 18px rgb(3 6 14 / 0.28);
 		pointer-events: none;
+	}
+
+	.back {
+		fill: rgb(16 21 35 / 0.78);
+		stroke: rgb(255 255 255 / 0.12);
+		stroke-width: 2;
 	}
 
 	path {
@@ -72,12 +81,24 @@
 	}
 
 	.edge {
-		stroke: rgb(20 24 38 / 0.7);
-		stroke-width: 8;
+		stroke: rgb(20 24 38 / 0.78);
+		stroke-width: 11;
 	}
 
 	.road {
-		stroke: #e6e9f0;
-		stroke-width: 3.5;
+		stroke: #eef1f7;
+		stroke-width: 5;
+	}
+
+	@media (hover: none) and (pointer: coarse) {
+		svg {
+			top: calc(3.1rem + env(safe-area-inset-top));
+			left: 50%;
+			translate: -50%;
+			bottom: auto;
+			width: 5.2rem;
+			border-radius: 1.1rem;
+			box-shadow: 0 4px 10px rgb(3 6 14 / 0.24);
+		}
 	}
 </style>

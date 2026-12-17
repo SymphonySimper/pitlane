@@ -13,5 +13,27 @@
 	{#if app.online}
 		<button disabled={!app.isLeader} onclick={() => app.toLobby()}>Everyone to the lobby</button>
 	{/if}
-	<button onclick={() => app.leave()}>{app.online ? 'Leave' : 'Quit to menu'}</button>
+	<button class="quit" onclick={() => app.leave()}>{app.online ? 'Leave' : 'Quit to menu'}</button>
 </Dialog>
+
+<style>
+	button {
+		min-height: 2.6rem;
+	}
+
+	.quit {
+		color: var(--soft);
+	}
+
+	@media (hover: none) and (pointer: coarse) {
+		button {
+			min-height: 2.25rem;
+			padding: 0.35rem 0.8rem;
+			font-size: 0.88rem;
+		}
+
+		.primary {
+			font-size: 0.98rem;
+		}
+	}
+</style>

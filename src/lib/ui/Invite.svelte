@@ -23,6 +23,16 @@
 <style>
 	form {
 		display: grid;
-		gap: 1rem;
+		gap: 0.75rem;
+	}
+
+	@media (hover: none) and (pointer: coarse) {
+		form {
+			gap: 0.55rem;
+		}
+
+		form :global(button) {
+			min-height: 2.35rem;
+		}
 	}
 </style>

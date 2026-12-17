@@ -23,6 +23,7 @@
 
 <Dialog title="Race friends" {close}>
 	<button class="primary" onclick={() => go(NEW_ROOM)}>New private room</button>
+	<div class="or"><span>or join a room</span></div>
 	<form
 		onsubmit={(e) => {
 			e.preventDefault();
@@ -50,10 +51,47 @@
 	form {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 0.75rem;
+		gap: 0.65rem;
+	}
+
+	input {
+		text-align: center;
+		text-transform: uppercase;
+		letter-spacing: 0.18em;
+		font-weight: 600;
+	}
+
+	.or {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		color: var(--muted);
+		font-size: 0.72rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+
+	.or::before,
+	.or::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: rgb(255 255 255 / 0.1);
 	}
 
 	p {
 		max-width: 21rem;
+		font-size: 0.86rem;
+	}
+
+	@media (hover: none) and (pointer: coarse) {
+		button,
+		input {
+			min-height: 2.35rem;
+		}
+
+		p {
+			font-size: 0.78rem;
+		}
 	}
 </style>
