@@ -15,3 +15,6 @@ function media(query: string) {
 
 /** A phone or tablet held upright. The rotate gate covers this case. */
 export const upright = media('(orientation: portrait) and (hover: none) and (pointer: coarse)');
+
+/** A phone or tablet, in either orientation. Touch layouts use this. */
+export const touch = media('(hover: none) and (pointer: coarse)');

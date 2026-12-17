@@ -84,6 +84,8 @@ export class Engine {
 	private readonly input: Input;
 	private readonly chase = new ChaseCamera();
 	private readonly menuCamera = new THREE.PerspectiveCamera(50, 1, 0.1, 3200);
+	/** The comic panel the live track is drawn into while the menu is up, in CSS pixels. */
+	private menuRect: { x: number; y: number; w: number; h: number } | null = null;
 	private view: View3D | null = null;
 	private online = false;
 	private backdrop: { x: number; z: number } | null = null;
@@ -147,16 +149,33 @@ export class Engine {
 		this.resize();
 	}
 
-	private resize(): void {
-		const w = window.innerWidth;
-		const h = window.innerHeight;
+	private readMenuRect(): { x: number; y: number; w: number; h: number } | null {
+		const canvas = this.renderer.domElement;
+		if (!canvas.classList.contains('backdrop')) return null;
+		const style = document.documentElement.style;
+		const n = (name: string) => Number.parseFloat(style.getPropertyValue(name));
+		const x = n('--comic-splash-x');
+		const y = n('--comic-splash-y');
+		const w = n('--comic-splash-w');
+		const h = n('--comic-splash-h');
+		return Number.isFinite(x) && Number.isFinite(y) && w > 0 && h > 0 ? { x, y, w, h } : null;
+	}
+
+	/** Match the renderer to the canvas's CSS box: the full screen in a race, the comic panel in the menu. */
+	resize(): void {
+		const canvas = this.renderer.domElement;
+		const w = canvas.clientWidth || window.innerWidth;
+		const h = canvas.clientHeight || window.innerHeight;
 		const native = Math.min(window.devicePixelRatio, this.quality === 'low' ? 1 : 2);
 		this.renderer.setPixelRatio(native * SCALES[this.scaleStep]!);
 		this.renderer.setSize(w, h, false);
-		for (const cam of [this.chase.camera, this.menuCamera]) {
-			cam.aspect = w / Math.max(h, 1);
-			cam.updateProjectionMatrix();
-		}
+		this.menuRect = this.readMenuRect();
+		this.chase.camera.aspect = w / Math.max(h, 1);
+		this.chase.camera.updateProjectionMatrix();
+		this.menuCamera.aspect = this.menuRect
+			? this.menuRect.w / Math.max(this.menuRect.h, 1)
+			: w / Math.max(h, 1);
+		this.menuCamera.updateProjectionMatrix();
 		this.settle = 0.5;
 	}
 
@@ -413,6 +432,22 @@ export class Engine {
 			view.particles.update(dt);
 		}
 		view.particles.resize(this.renderer.domElement.height, camera.fov);
+		const rect = this.race ? null : this.menuRect;
+		if (rect) {
+			const cssH = this.renderer.domElement.clientHeight;
+			const y = cssH - rect.y - rect.h;
+			this.renderer.setViewport(rect.x, y, rect.w, rect.h);
+			this.renderer.setScissor(rect.x, y, rect.w, rect.h);
+			this.renderer.setScissorTest(true);
+		} else {
+			this.renderer.setScissorTest(false);
+			this.renderer.setViewport(
+				0,
+				0,
+				this.renderer.domElement.clientWidth,
+				this.renderer.domElement.clientHeight
+			);
+		}
 		this.renderer.render(view.scene, camera);
 	}
 

@@ -14,6 +14,12 @@
 		void app.boot(node);
 		return () => app.engine?.dispose();
 	}
+
+	// The renderer switches between the menu's comic panel and the full-screen race.
+	$effect(() => {
+		void app.screen;
+		app.engine?.resize();
+	});
 </script>
 
 <svelte:window
@@ -24,7 +30,10 @@
 <svelte:document onvisibilitychange={() => app.hidden(document.hidden)} />
 
 <div class="app" inert={upright.matches}>
-	<canvas {@attach canvas}></canvas>
+	{#if app.screen === 'menu'}
+		<div class="paper-bg" aria-hidden="true"></div>
+	{/if}
+	<canvas class:backdrop={app.screen === 'menu'} {@attach canvas}></canvas>
 
 	{#if app.screen === 'menu'}
 		<Menu />
@@ -60,6 +69,13 @@
 		display: contents;
 	}
 
+	.paper-bg {
+		position: fixed;
+		inset: 0;
+		background: #fdf3da radial-gradient(rgb(140 108 55 / 0.07) 1px, transparent 1.2px) 0 0 / 12px
+			12px;
+	}
+
 	canvas {
 		position: fixed;
 		inset: 0;
@@ -67,6 +83,12 @@
 		height: 100%;
 		display: block;
 		touch-action: none;
+	}
+
+	/* In the menu the live track is the comic's big panel: the canvas keeps its box and only clips. */
+	canvas.backdrop {
+		clip-path: var(--comic-clip, polygon(0 0, 0 0, 0 0, 0 0));
+		pointer-events: none;
 	}
 
 	.loading {

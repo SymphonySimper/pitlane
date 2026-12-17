@@ -1,40 +1,130 @@
 <script lang="ts">
+	// The home page is one page of a race comic: a big live-track panel, your driver or the lobby cast,
+	// four track panels, the race setup strip and a GO! panel. Every control sits at a fixed place.
+	import { onDestroy } from 'svelte';
 	import { app } from '#lib/app.svelte.ts';
+	import { touch } from '#lib/device.svelte.ts';
 	import { saveSettings, settings } from '#lib/settings.svelte.ts';
-	import { MAX_CARS, TRACK_IDS, TRACK_NAMES, type TrackId } from '#lib/sim/config.ts';
-	import DriverFields from './DriverFields.svelte';
+	import { MAX_CARS, TEAMS, TRACK_NAMES, type TrackId } from '#lib/sim/config.ts';
 	import Face from './Face.svelte';
 	import Friends from './Friends.svelte';
 	import Invite from './Invite.svelte';
-	import Plane from './Plane.svelte';
 	import Settings from './Settings.svelte';
-	import Ticket from './Ticket.svelte';
-	import TitlePlate from './TitlePlate.svelte';
-	import TrackScene from './TrackScene.svelte';
+	import {
+		COMIC_ICONS,
+		comicArt,
+		layoutFor,
+		type Box,
+		type ComicLayout,
+		type ComicMode
+	} from './comicArt.ts';
 
-	// Once connected, only the leader picks the race.
-	const canPick = $derived(!app.online || app.isLeader);
 	const uid = $props.id();
+
 	let dialog = $state<'settings' | 'friends' | null>(null);
 	/** The button that opened it, to give the focus back to. */
 	let opener: HTMLElement | null = null;
+	let copied = $state(false);
+	let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
-	/** The one line of text that changes. It has its own reserved space, so nothing below it ever moves. */
+	const readSafe = () => {
+		if (typeof document === 'undefined') return { top: 0, right: 0, bottom: 0, left: 0 };
+		const probe = document.createElement('div');
+		probe.style.cssText =
+			'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+		document.body.append(probe);
+		const style = getComputedStyle(probe);
+		const num = (value: string) => Number.parseFloat(value) || 0;
+		const insets = {
+			top: num(style.paddingTop),
+			right: num(style.paddingRight),
+			bottom: num(style.paddingBottom),
+			left: num(style.paddingLeft)
+		};
+		probe.remove();
+		return insets;
+	};
+
+	const startVw = typeof window === 'undefined' ? 1 : window.innerWidth;
+	const startVh = typeof window === 'undefined' ? 1 : window.innerHeight;
+	const startSafe = readSafe();
+	let vw = $state(startVw);
+	let vh = $state(startVh);
+	let safe = $state(startSafe);
+	const phone = $derived(touch.matches);
+	const L = $derived(layoutFor(phone));
+
+	const fit = (l: ComicLayout, w: number, h: number, insets: typeof safe) => {
+		const availW = Math.max(1, w - insets.left - insets.right);
+		const availH = Math.max(1, h - insets.top - insets.bottom);
+		const s = Math.min(availW / l.w, availH / l.h);
+		return {
+			s,
+			x: insets.left + (availW - l.w * s) / 2,
+			y: insets.top + (availH - l.h * s) / 2
+		};
+	};
+	const stage = $derived(fit(L, vw, vh, safe));
+
+	/** Cut the live canvas to the big panel's shape, so the real track shows through it. */
+	function placeCanvas(l: ComicLayout, s: { x: number; y: number; s: number }) {
+		if (typeof document === 'undefined') return;
+		const box = l.splashBox;
+		const root = document.documentElement.style;
+		root.setProperty('--comic-splash-x', `${s.x + box.x * s.s}px`);
+		root.setProperty('--comic-splash-y', `${s.y + box.y * s.s}px`);
+		root.setProperty('--comic-splash-w', `${box.w * s.s}px`);
+		root.setProperty('--comic-splash-h', `${box.h * s.s}px`);
+		const points = l.splash
+			.map(([px, py]) => `${(s.x + px * s.s).toFixed(2)}px ${(s.y + py * s.s).toFixed(2)}px`)
+			.join(', ');
+		root.setProperty('--comic-clip', `polygon(${points})`);
+	}
+
+	// Set the canvas box before the first paint, then keep it in step with resizing.
+	if (typeof window !== 'undefined') {
+		const firstL = layoutFor(touch.matches);
+		placeCanvas(firstL, fit(firstL, startVw, startVh, startSafe));
+	}
+	$effect(() => {
+		placeCanvas(L, stage);
+		app.engine?.resize();
+	});
+
+	function resized() {
+		vw = window.innerWidth;
+		vh = window.innerHeight;
+		safe = readSafe();
+	}
+
+	onDestroy(() => clearTimeout(copyTimer));
+
+	const mode = $derived.by((): ComicMode =>
+		app.online ? (app.isLeader ? 'lobby' : 'wait') : 'solo'
+	);
+	const locked = $derived(app.online && !app.isLeader);
+
 	const status = $derived.by(() => {
 		if (app.connecting) return 'Connecting…';
 		if (!app.online) return 'Bouncy cartoon racing with your friends';
 		if (app.serverRacing) return "A race is on. You'll be on the grid for the next one.";
-		if (app.isLeader)
-			return 'You lead. Copy the link for your friends, and start when everyone is in.';
+		if (app.isLeader) return 'You lead! Copy the link, then start when everyone is in.';
 		return `Waiting for ${app.leaderName} to start the race.`;
 	});
 
-	// Going in or out of a room changes the top of the panel, which a small window may have scrolled away.
-	let panel: HTMLElement;
-	$effect(() => {
-		void app.online;
-		panel.scrollTop = 0;
-	});
+	const artwork = $derived(
+		comicArt(
+			{
+				phone,
+				mode,
+				track: settings.track,
+				team: settings.team,
+				room: app.room || 'Open',
+				leaderName: app.leaderName
+			},
+			L
+		)
+	);
 
 	function open(which: 'settings' | 'friends') {
 		opener = document.activeElement as HTMLElement | null;
@@ -51,152 +141,245 @@
 		saveSettings();
 		void app.backdrop();
 	}
+
+	function pickTeam(team: number) {
+		settings.team = team;
+		saveSettings();
+		void app.backdrop();
+	}
+
+	function bump(key: 'laps' | 'bots', delta: number, lo: number, hi: number) {
+		settings[key] = Math.min(Math.max(settings[key] + delta, lo), hi);
+		saveSettings();
+	}
+
+	async function copyLink() {
+		try {
+			await navigator.clipboard.writeText(app.link);
+		} catch {
+			// No clipboard without HTTPS, as on a LAN: the old way still works there.
+			const field = document.createElement('textarea');
+			field.value = app.link;
+			field.style.cssText = 'position: fixed; opacity: 0';
+			document.body.append(field);
+			field.select();
+			const ok = document.execCommand('copy');
+			field.remove();
+			if (!ok) {
+				app.notice = app.link;
+				return;
+			}
+		}
+		copied = true;
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => (copied = false), 2000);
+	}
+
+	const at = (b: Box) => `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;`;
+	const emptySeat =
+		'<svg viewBox="-54 -66 108 120" aria-hidden="true"><path d="M-11-44C-12-62 10-66 13-44A46 46 0 1 1-11-44Z" fill="#ecd6a2"/><path d="M-38-6C-32-20 32-20 38-6 41 17 25 31 0 31S-41 17-38-6Z" fill="#fbefcf"/></svg>';
 </script>
 
-{#snippet stepper(label: string, key: 'laps' | 'bots', lo: number, hi: number)}
-	<div class="stepper">
-		<label for="{uid}-{key}">{label}</label>
-		<button
-			type="button"
-			aria-label="Fewer {key}"
-			disabled={settings[key] <= lo}
-			onclick={() => settings[key]--}
-		>
-			−
-		</button>
-		<input
-			id="{uid}-{key}"
-			type="number"
-			min={lo}
-			max={hi}
-			bind:value={
-				() => settings[key],
-				(v) => (settings[key] = Math.min(Math.max(Math.round(Number(v) || lo), lo), hi))
-			}
-			onchange={saveSettings}
-		/>
-		<button
-			type="button"
-			aria-label="More {key}"
-			disabled={settings[key] >= hi}
-			onclick={() => settings[key]++}
-		>
-			+
-		</button>
-	</div>
-{/snippet}
+<svelte:window onresize={resized} />
 
-<!-- Nothing here may move or resize when something changes: every part has a fixed size in every state. -->
-<main class="paper" bind:this={panel}>
-	<header>
-		<TitlePlate>
-			<div class="brand">
-				<span class="plane"><Plane /></span>
-				<h1 class="outlined">Pitlane</h1>
-			</div>
-			{#if app.online}<Ticket />{/if}
-		</TitlePlate>
-		{#if app.notice}
-			<p class="notice" role="alert">{app.notice}</p>
-		{:else}
-			<p>{status}</p>
-		{/if}
-	</header>
+<!-- Nothing here may move or resize when something changes: every part has a fixed place and size. -->
+<main class="comic" class:pc={!phone} class:phone class:waiting={locked}>
+	<div
+		class="stage"
+		style:width={`${L.w}px`}
+		style:height={`${L.h}px`}
+		style:transform={`translate(${stage.x}px, ${stage.y}px) scale(${stage.s})`}
+	>
+		<h1 class="sr-only">Pitlane</h1>
+		<div class="art">{@html artwork}</div>
 
-	{#if !app.online}
-		<section class="who" aria-label="Driver">
-			<DriverFields />
-		</section>
-	{:else}
-		<section class="who" aria-label="Lobby">
-			<ul class="roster">
-				{#each { length: MAX_CARS }, k}
-					{@const p = app.players[k]}
-					{#if p}
-						<li class="taken" class:me={p.id === app.me}>
-							<Face team={p.team} />
-							<span>{p.name}</span>
-							<b class:on={p.id === app.leader} aria-hidden="true" title="Leads the lobby">★</b>
-						</li>
-					{:else}
-						<li aria-hidden="true"><i></i></li>
-					{/if}
-				{/each}
-			</ul>
-		</section>
-	{/if}
+		<p class="says" class:notice={Boolean(app.notice)} role="status" style={at(L.controls.status)}>
+			<span class="say">{app.notice || status}</span>
+		</p>
 
-	<div class="stack">
-		<section aria-label="Race" class:hidden={!canPick}>
-			<div class="tracks" role="radiogroup" aria-label="Track">
-				{#each TRACK_IDS as id (id)}
+		{#if !app.online}
+			<input
+				class="name"
+				type="text"
+				aria-label="Your name"
+				placeholder="Your name"
+				maxlength="16"
+				autocomplete="nickname"
+				bind:value={settings.name}
+				onchange={saveSettings}
+				style={at(L.controls.name)}
+			/>
+			<div class="teams" role="radiogroup" aria-label="Car colours" style={at(L.controls.teams)}>
+				{#each TEAMS.keys() as k (k)}
 					<button
 						type="button"
 						role="radio"
-						class={id}
-						aria-checked={settings.track === id}
-						onclick={() => pickTrack(id)}
+						aria-checked={settings.team === k}
+						aria-label="Colours {k + 1}"
+						onclick={() => pickTeam(k)}
 					>
-						<TrackScene {id} />
-						<span class="name outlined">{TRACK_NAMES[id]}</span>
-						<span class="check" aria-hidden="true">✓</span>
+						<Face team={k} />
 					</button>
 				{/each}
 			</div>
-			<div class="steppers">
-				{@render stepper('Laps', 'laps', 1, 50)}
-				{@render stepper('Bots', 'bots', 0, MAX_CARS - 1)}
-			</div>
+		{:else}
 			<button
 				type="button"
-				class="powerups"
-				role="switch"
-				aria-checked={settings.items}
-				onclick={() => {
-					settings.items = !settings.items;
-					saveSettings();
-				}}
+				class="key gold copy"
+				class:second={!phone}
+				class:third={phone}
+				aria-label="Copy the link to room {app.room || 'the open lobby'}"
+				onclick={copyLink}
+				style={at(L.controls.copy)}
 			>
-				<span>Powerups</span>
-				<i class="switch" aria-hidden="true"></i>
-				<b>{settings.items ? 'On' : 'Off'}</b>
+				{@html COMIC_ICONS.link}<span role="status">{copied ? 'Copied!' : 'Copy link'}</span>
 			</button>
-		</section>
-		{#if !canPick}
-			<p class="picking">{app.leaderName} picks the track, laps, bots and powerups.</p>
+			<ul class="roster" aria-label="Drivers in the lobby" style={at(L.controls.roster)}>
+				{#each { length: MAX_CARS }, k}
+					{@const p = app.players[k]}
+					<li class={p ? 'taken' : 'empty'} class:me={p?.id === app.me}>
+						{#if p}
+							<Face team={p.team} />
+							<span>{p.name}{p.id === app.me && !phone ? ' (you)' : ''}</span>
+							<b class:on={p.id === app.leader} title="Leads the lobby">{@html COMIC_ICONS.star}</b>
+						{:else}
+							{@html emptySeat}
+						{/if}
+					</li>
+				{/each}
+			</ul>
 		{/if}
-	</div>
 
-	<section class="go" aria-label="Start">
+		{#each L.controls.tracks as t (t.name)}
+			<button
+				type="button"
+				role="radio"
+				class="track"
+				class:locked
+				aria-checked={settings.track === t.name}
+				aria-label={TRACK_NAMES[t.name]}
+				disabled={locked}
+				title={locked ? `${app.leaderName} picks the track` : TRACK_NAMES[t.name]}
+				onclick={() => pickTrack(t.name)}
+				style="{at(t)}clip-path:{t.clip};"
+			></button>
+		{/each}
+
+		{#snippet numberStep(
+			label: string,
+			key: 'laps' | 'bots',
+			icon: string,
+			box: Box,
+			lo: number,
+			hi: number
+		)}
+			<div class="step" role="group" aria-label="{label} setting" style={at(box)}>
+				<b>{@html icon}{label}</b>
+				<button
+					type="button"
+					class="key"
+					aria-label="Fewer {key}"
+					disabled={locked || settings[key] <= lo}
+					onclick={() => bump(key, -1, lo, hi)}
+				>
+					−
+				</button>
+				<input
+					id="{uid}-{key}"
+					class="num"
+					type="number"
+					min={lo}
+					max={hi}
+					aria-label={label}
+					disabled={locked}
+					bind:value={
+						() => settings[key],
+						(v) => (settings[key] = Math.min(Math.max(Math.round(Number(v) || lo), lo), hi))
+					}
+					onchange={saveSettings}
+				/>
+				<button
+					type="button"
+					class="key"
+					aria-label="More {key}"
+					disabled={locked || settings[key] >= hi}
+					onclick={() => bump(key, 1, lo, hi)}
+				>
+					+
+				</button>
+			</div>
+		{/snippet}
+
+		{@render numberStep('Laps', 'laps', COMIC_ICONS.laps, L.controls.steps[0], 1, 50)}
+		{@render numberStep('Bots', 'bots', COMIC_ICONS.bots, L.controls.steps[1], 0, MAX_CARS - 1)}
+
+		<button
+			type="button"
+			class="step power"
+			role="switch"
+			aria-checked={settings.items}
+			aria-label="Powerups {settings.items ? 'on' : 'off'}"
+			disabled={locked}
+			onclick={() => {
+				settings.items = !settings.items;
+				saveSettings();
+			}}
+			style={at(L.controls.steps[2])}
+		>
+			<b>{@html COMIC_ICONS.gift}Powerups</b>
+			<span class="switch" aria-hidden="true"></span>
+			<i class="state" aria-hidden="true">
+				<span class:shown={settings.items}>On</span>
+				<span class:shown={!settings.items}>Off</span>
+			</i>
+		</button>
+
+		<button
+			type="button"
+			class="key red primary"
+			aria-label={app.online ? 'Start race' : 'Race the bots'}
+			disabled={locked || (app.online && app.serverRacing)}
+			onclick={() => (app.online ? app.startOnline() : app.solo())}
+			style={at(L.controls.primary)}
+		>
+			{@html COMIC_ICONS.play}<span class="btn-label" aria-hidden="true">
+				<span class="ghost">Race the bots</span>
+				<span class="here">{app.online ? 'Start race' : 'Race the bots'}</span>
+			</span>
+		</button>
+
 		{#if app.online}
 			<button
-				class="primary"
-				disabled={!app.isLeader || app.serverRacing}
-				onclick={() => app.startOnline()}
+				type="button"
+				class="key second leave"
+				onclick={() => app.leave()}
+				style={at(L.controls.secondary)}
 			>
-				<span class="icon play" aria-hidden="true"></span>
-				<span>Start race</span>
-			</button>
-			<button onclick={() => app.leave()}>
-				<span class="icon leave" aria-hidden="true"></span>
-				<span>Leave lobby</span>
+				{@html COMIC_ICONS.leave}Leave lobby
 			</button>
 		{:else}
-			<button class="primary" onclick={() => app.solo()}>
-				<span class="icon play" aria-hidden="true"></span>
-				<span>Race the bots</span>
-			</button>
-			<button class="friends" disabled={app.connecting} onclick={() => open('friends')}>
-				<span class="icon people" aria-hidden="true"></span>
-				<span>Race friends</span>
+			<button
+				type="button"
+				class="key blue second friends"
+				disabled={app.connecting}
+				onclick={() => open('friends')}
+				style={at(L.controls.secondary)}
+			>
+				{@html COMIC_ICONS.people}Race friends
 			</button>
 		{/if}
-	</section>
 
-	<button type="button" class="settings-button" onclick={() => open('settings')}>
-		<span class="icon gear" aria-hidden="true"></span>
-		<span>Settings and controls</span>
-	</button>
+		<button
+			type="button"
+			class="key third two"
+			onclick={() => open('settings')}
+			style={at(L.controls.settings)}
+		>
+			{@html COMIC_ICONS.gear}<span>
+				{#if phone}Settings<br />and controls{:else}Settings and controls{/if}
+			</span>
+		</button>
+	</div>
 </main>
 
 {#if dialog === 'settings'}
@@ -208,595 +391,693 @@
 {/if}
 
 <style>
-	main {
+	.comic {
+		--ink: #1a2138;
+		--red: #e63036;
+		--gold: #ffd23f;
+		--blue: #2b6be4;
+		--green: #2f9a62;
+		--focus: #2b6be4;
 		position: fixed;
-		inset: 1rem auto auto 1rem;
-		width: min(25.5rem, calc(100vw - 2rem));
-		height: fit-content;
-		/* Less the side of the card, which hangs below it. */
-		max-height: calc(100vh - 2.2rem);
-		max-height: calc(100dvh - 2.2rem);
-		overflow-y: auto;
-		/* Space for the scrollbar is always there, so it can't push anything when it appears. */
-		scrollbar-gutter: stable both-edges;
-		scrollbar-width: thin;
-		display: grid;
-		gap: 0.45rem;
-		padding: 0.55rem 0.55rem 0.6rem;
-	}
-
-	.brand {
-		position: relative;
-		width: fit-content;
-		padding: 0.2rem 0 0.75rem 0.8rem;
-	}
-
-	h1 {
-		--edge: 7px;
-		font-size: 2.9rem;
-		font-weight: 700;
-		line-height: 1;
-	}
-
-	/* Taking off from the end of the name. */
-	.plane {
-		position: absolute;
-		top: 0.35rem;
-		left: calc(100% + 0.9rem);
-		width: 1.7rem;
-		rotate: 62deg;
-	}
-
-	/* The ticket hangs in the corner, outside the flow: the header is the same with or without it. */
-	header :global(button) {
-		position: absolute;
-		top: 0.55rem;
-		right: 0.55rem;
-	}
-
-	header p {
-		height: 2lh;
-		margin-top: 0.35rem;
-		padding-inline: 0.15rem;
+		inset: 0;
 		overflow: hidden;
-		color: var(--soft);
-		font-size: 0.88rem;
-		line-height: 1.25;
-	}
-
-	header .notice {
-		color: #b01f2c;
+		font-family: 'Fredoka Variable', system-ui, sans-serif;
 		font-weight: 600;
+		line-height: 1.35;
+		color: var(--ink);
 	}
 
-	section {
+	.stage {
+		position: absolute;
+		top: 0;
+		left: 0;
+		transform-origin: 0 0;
+	}
+
+	.stage > * {
+		position: absolute;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	.art {
+		inset: 0;
+		pointer-events: none;
+	}
+
+	.art :global(svg) {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	button,
+	input {
+		font: inherit;
+		color: inherit;
+	}
+
+	/* Inked keys: hand-cut corners, a flat shade along the bottom and a solid shadow. */
+	.key {
+		--top: #fffdf6;
+		--side: #e3d3a8;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5em;
+		padding: 0 0.6em 0.22em;
+		border: var(--line) solid var(--ink);
+		border-radius: var(--cut);
+		background: var(--top);
+		box-shadow:
+			inset 0 calc(var(--line) * -1.5) 0 var(--side),
+			var(--line) calc(var(--line) * 1.35) 0 var(--ink);
+		font-weight: 600;
+		line-height: 1.1;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			transform 90ms,
+			box-shadow 90ms,
+			background 120ms;
+	}
+
+	.key :global(svg) {
+		flex: none;
+		width: 1.25em;
+		height: 1.25em;
+	}
+
+	.key:hover:not(:disabled) {
+		--top: #ffefb0;
+		--side: #e8c860;
+	}
+
+	.key:active:not(:disabled) {
+		transform: translate(2px, 3px);
+		box-shadow:
+			inset 0 calc(var(--line) * -0.6) 0 var(--side),
+			1px 1px 0 var(--ink);
+	}
+
+	.key.red {
+		--top: #e8343a;
+		--side: #ae1829;
+		color: #fff;
+		font-weight: 700;
+	}
+
+	.key.red:hover:not(:disabled) {
+		--top: #f5484d;
+		--side: #bf1b2f;
+	}
+
+	.key.blue {
+		--top: #2f72ec;
+		--side: #1a4bab;
+		color: #fff;
+		font-weight: 700;
+	}
+
+	.key.blue:hover:not(:disabled) {
+		--top: #4585f8;
+		--side: #205ac6;
+	}
+
+	.key.gold {
+		--top: var(--gold);
+		--side: #dba51f;
+	}
+
+	.key.gold:hover:not(:disabled) {
+		--top: #ffe071;
+		--side: #e0ae2a;
+	}
+
+	.key.two {
+		text-align: left;
+		white-space: normal;
+	}
+
+	/* Same box, so nothing around it moves: only the ink dries up. */
+	.key:disabled {
+		--top: #d9d5cc;
+		--side: #bab6ae;
+		color: #5c6178;
+		cursor: default;
+	}
+
+	:focus-visible {
+		outline: 4px solid var(--blue);
+		outline-offset: 3px;
+	}
+
+	/* --- Speech bubble ------------------------------------------------------------- */
+
+	.says {
+		display: block;
+		line-height: 1.16;
+		overflow: hidden;
+	}
+
+	.say {
+		display: block;
+		height: 100%;
+		text-align: center;
+		text-wrap: balance;
+	}
+
+	.says.notice {
+		color: #b01f2c;
+		line-height: 1.08;
+	}
+
+	.pc .says.notice .say {
+		padding-top: 1px;
+	}
+
+	.btn-label {
 		display: grid;
-		gap: 0.5rem;
+		grid-template-columns: 1fr;
+		align-items: center;
+		width: 6.3em;
 	}
 
-	/* As tall as six rows of drivers, on your own or in the lobby. */
-	.who {
-		height: 7rem;
-		align-content: center;
-		gap: 0.45rem;
-	}
-
-	.stack {
-		display: grid;
-	}
-
-	.stack > * {
+	.btn-label > * {
 		grid-area: 1 / 1;
+		width: 100%;
+		text-align: center;
 	}
 
-	.hidden {
+	.btn-label .ghost {
 		visibility: hidden;
 	}
 
-	.picking {
-		place-self: center;
-		padding: 0.5rem;
-		text-align: center;
-		color: var(--soft);
-	}
-
-	.tracks {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.55rem;
-	}
-
-	.tracks button {
-		position: relative;
-		display: grid;
-		align-content: end;
-		justify-items: start;
-		height: 3rem;
-		padding: 0.2rem 0.5rem 0.3rem;
-		overflow: hidden;
-		background: var(--sky);
-		box-shadow: 0 2px 0 var(--ink);
-		line-height: 1.15;
-		text-align: left;
-	}
-
-	.tracks button:hover {
-		filter: brightness(1.06);
-	}
-
-	.tracks button[aria-checked='true'] {
-		box-shadow:
-			0 0 0 3px var(--gold),
-			0 0 0 5px var(--ink);
-	}
+	/* --- Driver fields ------------------------------------------------------------- */
 
 	.name {
-		position: relative;
-		font-size: 1rem;
+		min-width: 0;
+		padding: 0 0.6em;
+		border: var(--line) solid var(--ink);
+		border-radius: 0.45em 0.6em 0.4em 0.65em / 0.6em 0.4em 0.65em 0.45em;
+		background: #fffdf6;
+		box-shadow: inset 0 4px 0 rgb(26 33 56 / 0.1);
 		font-weight: 700;
 	}
 
-	.check {
-		position: absolute;
-		top: 0.2rem;
-		right: 0.2rem;
-		display: grid;
-		place-items: center;
-		width: 1.25rem;
-		height: 1.25rem;
-		border: 2px solid var(--ink);
-		border-radius: 50%;
-		background: var(--gold);
-		font-size: 0.7rem;
-		font-weight: 700;
-		line-height: 1;
-		opacity: 0;
-		transition: opacity 120ms;
-	}
-
-	[aria-checked='true'] > .check {
+	.name::placeholder {
+		color: #69718c;
 		opacity: 1;
 	}
 
-	.steppers {
+	.teams {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.55rem;
+		grid-template: repeat(2, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr));
 	}
 
-	.stepper {
+	.teams button {
+		--top: #f6e5bb;
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 0.16rem;
-		padding: 0.25rem 0.35rem 0.4rem;
-		border-radius: 0.85rem;
-		background: var(--paper-low);
-	}
-
-	.stepper label {
-		grid-column: 1 / -1;
-		color: var(--soft);
-		font-size: 0.8rem;
+		place-items: center;
+		padding: 0;
+		border: 0;
+		border-radius: 14px 11px 15px 10px;
+		background: #f6e5bb;
+		box-shadow: inset 0 0 0 2px #dcc48a;
 		font-weight: 600;
-		line-height: 1.1;
-		text-align: center;
-	}
-
-	.stepper button {
-		width: 2.1rem;
-		height: 1.85rem;
-		padding: 0 0 3px;
-		border-radius: 0.6rem;
-		font-size: 1.1rem;
-		font-weight: 700;
-		line-height: 1;
-	}
-
-	.stepper input {
-		padding: 0.15rem;
-		border-color: transparent;
-		border-radius: 0.55rem;
-		background: none;
-		box-shadow: none;
-		font-size: 1.15rem;
-		font-weight: 700;
-		line-height: 1.2;
-		text-align: center;
-		appearance: textfield;
-	}
-
-	.stepper input::-webkit-inner-spin-button {
-		appearance: none;
-	}
-
-	.powerups {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		width: 100%;
-		height: 2.25rem;
-		padding: 0 0.7rem 2px;
-	}
-
-	.switch {
-		position: relative;
-		flex: none;
-		width: 2.5rem;
-		height: 1.35rem;
-		margin-left: auto;
-		border: 2px solid var(--ink);
-		border-radius: 999px;
-		background: #b9c3d6;
+		cursor: pointer;
 		transition: background 120ms;
 	}
 
-	.switch::after {
-		content: '';
-		position: absolute;
-		top: -2px;
-		left: -2px;
-		width: 1.35rem;
-		height: 1.35rem;
-		border: 2px solid var(--ink);
-		border-radius: 50%;
-		background: #fff;
-		box-shadow: inset -1px -2px 0 #c3cfe2;
-		transition: translate 120ms;
+	.teams button:hover:not(:disabled) {
+		--top: #ffeaa5;
+		background: #ffeaa5;
 	}
 
-	.powerups[aria-checked='true'] .switch {
-		background: var(--green);
+	.teams button:active:not(:disabled) {
+		transform: none;
+		box-shadow: inset 0 0 0 2px #dcc48a;
 	}
 
-	.powerups[aria-checked='true'] .switch::after {
-		translate: 1.15rem;
+	.teams button[aria-checked='true'] {
+		background: var(--gold);
+		box-shadow: inset 0 0 0 var(--line) var(--ink);
 	}
 
-	.powerups b {
-		width: 2rem;
-		font-size: 0.95rem;
-		text-align: right;
+	.teams :global(svg) {
+		width: auto;
+		height: var(--face);
 	}
 
-	.go {
-		grid-auto-flow: column;
-		grid-auto-columns: minmax(0, 1fr);
-		white-space: nowrap;
-	}
-
-	.go button {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.35rem;
-		height: 2.55rem;
-		padding: 0 0.6rem 3px;
-		white-space: nowrap;
-	}
-
-	.icon {
-		display: block;
-		flex: none;
-		width: 1.1rem;
-		height: 1.1rem;
-		background: currentColor;
-		-webkit-mask: var(--icon) center / contain no-repeat;
-		mask: var(--icon) center / contain no-repeat;
-	}
-
-	.play {
-		--icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5.5v13l10-6.5z'/%3E%3C/svg%3E");
-	}
-
-	.leave {
-		--icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 5H5v14h5 M14 8l4 4-4 4 M18 12H9'/%3E%3C/svg%3E");
-	}
-
-	.people {
-		--icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8.5' r='3'/%3E%3Cpath d='M3.5 19c.4-3.1 2.5-5 5.5-5s5.1 1.9 5.5 5 M16 6.2a2.8 2.8 0 0 1 0 5.2 M17.5 14.4c1.7.6 2.8 2.2 3 4.6'/%3E%3C/svg%3E");
-	}
-
-	.gear {
-		--icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3.2'/%3E%3Cpath d='M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z'/%3E%3C/svg%3E");
-	}
-
-	.friends {
-		--top: #3b7df0;
-		--side: #1c50b4;
-		color: #fff;
-		font-size: 1.14rem;
-		font-weight: 700;
-	}
-
-	.friends:hover {
-		--top: #4b8bfa;
-		--side: #215ac6;
-	}
-
-	.settings-button {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.45rem;
-		height: 2.25rem;
-		padding: 0 1rem 2px;
-		font-size: 0.94rem;
-	}
+	/* --- Lobby roster -------------------------------------------------------------- */
 
 	.roster {
-		height: 100%;
 		display: grid;
-		grid-template: repeat(6, 1fr) / repeat(2, minmax(0, 1fr));
-		grid-auto-flow: column;
-		gap: 0 0.7rem;
-		padding: 0.25rem 0.6rem;
-		border-radius: 0.85rem;
-		background: var(--paper-low);
+		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
 
 	.roster li {
 		display: flex;
-		gap: 0.4rem;
 		align-items: center;
 		min-width: 0;
-		min-height: 0;
-		font-size: 0.92rem;
+		gap: 0.45em;
+		padding: 0 0.5em 0 0.35em;
+		border-radius: 11px 9px 12px 8px;
+		background: #fffdf6;
+		box-shadow: inset 0 0 0 2px var(--ink);
 		line-height: 1;
 	}
 
-	.roster :global(svg),
-	.roster i {
-		flex: none;
-		width: 1rem;
-		height: 1.08rem;
+	.roster li.empty {
+		background: none;
+		box-shadow: inset 0 0 0 2px #d9c18a;
 	}
 
-	/* An empty place on the grid. */
-	.roster i::before {
-		content: '';
-		display: block;
-		width: 0.76rem;
-		height: 0.76rem;
-		margin: 0.2rem 0.12rem;
-		border: 2px solid #d6c294;
-		border-radius: 50%;
+	.roster li.me {
+		background: var(--gold);
+		font-weight: 700;
+	}
+
+	.roster :global(svg) {
+		flex: none;
+		width: auto;
+		height: var(--head);
 	}
 
 	.roster span {
+		flex: 1;
+		min-width: 0;
 		overflow: hidden;
-		padding-block: 0.15em;
+		padding-block: 0.2em;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	.roster .me span {
-		color: #c01c29;
-		font-weight: 700;
-	}
-
 	.roster b {
-		color: #a86c00;
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 1.4em;
+		height: 1.4em;
 		opacity: 0;
-		font-size: 0.85rem;
-		transition: opacity 120ms;
 	}
 
 	.roster b.on {
 		opacity: 1;
 	}
 
-	/* A tall window has room for bigger pictures. */
-	@media (min-height: 46rem) {
-		main {
-			gap: 0.75rem;
-			padding-block: 0.8rem 0.95rem;
-		}
+	.roster b :global(svg) {
+		width: 1.25em;
+		height: 1.25em;
+	}
 
-		.brand {
-			padding: 0.65rem 0 1.6rem 0.9rem;
-		}
+	.copy {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5em;
+		padding: 0 0.5em 0.22em;
+	}
 
-		h1 {
-			--edge: 8px;
-			font-size: 3.5rem;
-		}
+	.copy span {
+		display: block;
+		flex: none;
+		width: 5em;
+		text-align: center;
+	}
 
-		.plane {
-			top: 0.7rem;
-			width: 2.1rem;
-		}
+	/* --- Track panels -------------------------------------------------------------- */
 
-		.who {
-			height: 8.4rem;
-			gap: 0.6rem;
-		}
+	.track {
+		border: 0;
+		padding: 0;
+		border-radius: 0;
+		background: transparent;
+		box-shadow: none;
+		font-weight: inherit;
+		cursor: pointer;
+		transition: background 120ms;
+	}
 
-		.tracks button {
-			height: 4.5rem;
-			padding-bottom: 0.4rem;
-		}
+	.track:hover:not(:disabled) {
+		--top: transparent;
+		--side: transparent;
+		background: rgb(255 255 255 / 0.16);
+	}
 
-		.name {
-			font-size: 1.1rem;
-		}
+	.track:active:not(:disabled) {
+		transform: none;
+		box-shadow: none;
+	}
 
-		.powerups {
-			height: 2.4rem;
-		}
+	.track[role='radio'][aria-checked='true'] {
+		box-shadow: none;
+	}
 
-		.go button {
-			height: 3.1rem;
-		}
+	.track:focus-visible {
+		background: rgb(43 107 228 / 0.34);
+	}
+
+	.track:disabled {
+		cursor: default;
+	}
+
+	.track:disabled:hover {
+		background: transparent;
+	}
+
+	/* --- Setup strip --------------------------------------------------------------- */
+
+	.step {
+		display: grid;
+		align-items: center;
+		padding: 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+		border-radius: 0;
+		font-weight: inherit;
+		text-align: left;
+		cursor: default;
+	}
+
+	.step:active:not(:disabled) {
+		transform: none;
+		box-shadow: none;
+	}
+
+	.step > b {
+		display: flex;
+		align-items: center;
+		gap: 0.4em;
+		line-height: 1;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+
+	.step > b :global(svg) {
+		width: 1.5em;
+		height: 1.5em;
+	}
+
+	.step .num {
+		width: 100%;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		box-shadow: none;
+		font-weight: 700;
+		line-height: 1;
+		text-align: center;
+		appearance: textfield;
+	}
+
+	.step .num::-webkit-inner-spin-button,
+	.step .num::-webkit-outer-spin-button {
+		appearance: none;
+	}
+
+	.step > button.key {
+		border-radius: 14px 11px 15px 10px;
+		padding: 0 0 0.1em;
+	}
+
+	.step.power {
+		border: 0;
+		padding: 0;
+		background: none;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.step.power:disabled,
+	.step.power:disabled:hover {
+		--top: transparent;
+		--side: transparent;
+		background: none;
+		cursor: default;
+	}
+
+	.comic button:disabled {
+		opacity: 1;
+		filter: none;
+	}
+
+	.step .num:disabled {
+		color: var(--ink);
+		opacity: 1;
+		-webkit-text-fill-color: var(--ink);
+	}
+
+	.switch {
+		position: relative;
+		display: block;
+		border: var(--line) solid var(--ink);
+		border-radius: 99px;
+		background: #b9bccb;
+		transition: background 120ms;
+	}
+
+	.switch::after {
+		content: '';
+		position: absolute;
+		top: calc(var(--line) * -1);
+		left: calc(var(--line) * -1);
+		height: calc(100% + var(--line) * 2);
+		aspect-ratio: 1;
+		border: var(--line) solid var(--ink);
+		border-radius: 50%;
+		background: #fffdf6;
+		transition: translate 120ms;
+	}
+
+	[aria-checked='true'] > .switch {
+		background: var(--green);
+	}
+
+	[aria-checked='true'] > .switch::after {
+		translate: var(--throw);
+	}
+
+	.power i {
+		font-style: normal;
+		font-weight: 700;
+	}
+
+	.power .state {
+		display: inline-grid;
+		justify-items: end;
+		min-width: 0;
+		overflow: hidden;
+	}
+
+	.power .state > span {
+		grid-area: 1 / 1;
+		visibility: hidden;
+	}
+
+	.power .state > span.shown {
+		visibility: visible;
+	}
+
+	/* --- Desktop ------------------------------------------------------------------- */
+
+	.comic.pc {
+		--line: 4px;
+		--throw: 32px;
+		--face: 68px;
+		--cut: 22px 15px 24px 13px / 15px 22px 13px 24px;
+		--head: 38px;
+		font-size: 20px;
+	}
+
+	.pc .says {
+		padding-top: 8px;
+		font-size: 24px;
+	}
+
+	.pc .says.notice {
+		font-size: 20px;
+	}
+
+	.pc .name {
+		font-size: 30px;
+	}
+
+	.pc .teams {
+		gap: 9px;
+	}
+
+	.pc .roster {
+		grid-template: repeat(6, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+		grid-auto-flow: column;
+		gap: 6px 10px;
+		font-size: 20px;
+	}
+
+	.pc .step {
+		grid-template-columns: 114px 50px 48px 50px;
+	}
+
+	.pc .step > button.key {
+		height: 52px;
+		font-size: 30px;
+	}
+
+	.pc .step .num {
+		font-size: 34px;
+	}
+
+	.pc .step > b {
+		font-size: 22px;
+	}
+
+	.pc .step.power {
+		grid-template-columns: 148px 70px 46px;
+	}
+
+	.pc .switch {
+		width: 70px;
+		height: 38px;
+	}
+
+	.pc .power i {
+		font-size: 22px;
+		text-align: right;
+	}
+
+	.pc .primary {
+		font-size: 42px;
+	}
+
+	.pc .second {
+		font-size: 25px;
+	}
+
+	.pc .third {
+		font-size: 19px;
+	}
+
+	/* --- Phone in landscape -------------------------------------------------------- */
+
+	.comic.phone {
+		--line: 2.5px;
+		--throw: 20px;
+		--face: 42px;
+		--cut: 13px 9px 14px 8px / 9px 13px 8px 14px;
+		--head: 20px;
+		font-size: 14px;
+	}
+
+	.phone .says {
+		padding-top: 1px;
+		font-size: 13.5px;
+	}
+
+	.phone .says.notice {
+		font-size: 11.5px;
+	}
+
+	.phone .name {
+		font-size: 18px;
+	}
+
+	.phone .teams {
+		gap: 5px;
+	}
+
+	.phone .teams button {
+		border-radius: 10px 8px 11px 7px;
+		box-shadow: inset 0 0 0 1.5px #dcc48a;
+	}
+
+	.phone .teams button[aria-checked='true'] {
+		box-shadow: inset 0 0 0 2.5px var(--ink);
+	}
+
+	.phone .roster {
+		grid-template: repeat(4, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+		gap: 4px 5px;
+		font-size: 12.5px;
+	}
+
+	.phone .roster li {
+		border-radius: 8px 6px 8px 6px;
+		box-shadow: inset 0 0 0 1.5px var(--ink);
+		gap: 4px;
+		padding-inline: 4px;
+	}
+
+	.phone .roster li.empty {
+		box-shadow: inset 0 0 0 1.5px #d9c18a;
+	}
+
+	.phone .step {
+		grid-template: 18px 44px / 44px 1fr 44px;
+	}
+
+	.phone .step > b {
+		grid-column: 1 / -1;
+		justify-content: center;
+		font-size: 14px;
+		line-height: 1;
+	}
+
+	.phone .step > button.key {
+		height: 42px;
+		font-size: 22px;
+	}
+
+	.phone .step .num {
+		font-size: 22px;
+	}
+
+	.phone .step.power {
+		grid-template-columns: 56px 1fr;
+		column-gap: 6px;
+		padding-inline: 10px;
+	}
+
+	.phone .switch {
+		width: 50px;
+		height: 30px;
+	}
+
+	.phone .power i {
+		font-size: 17px;
+	}
+
+	.phone .primary {
+		font-size: 26px;
+	}
+
+	.phone .second {
+		font-size: 17px;
+	}
+
+	.phone .third {
+		font-size: 14px;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.check,
-		.switch,
-		.switch::after,
-		.roster b {
-			transition: none;
-		}
-	}
-
-	/* Phones and tablets in landscape: two compact columns, with room for every control. */
-	@media (hover: none) and (pointer: coarse) {
-		main {
-			inset: calc(0.4rem + env(safe-area-inset-top)) calc(0.45rem + env(safe-area-inset-right)) auto
-				calc(0.45rem + env(safe-area-inset-left));
-			width: min(
-				38rem,
-				calc(100vw - 0.9rem - env(safe-area-inset-left) - env(safe-area-inset-right))
-			);
-			max-height: calc(100vh - 1.05rem);
-			max-height: calc(100dvh - 1.05rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-			grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
-			grid-template-areas:
-				'head head'
-				'who race'
-				'go race'
-				'settings race';
-			grid-template-rows: auto auto auto auto;
-			align-items: start;
-			column-gap: 0.7rem;
-			row-gap: 0.35rem;
-			padding: 0.4rem 0.4rem 0.45rem;
-		}
-
-		header {
-			grid-area: head;
-		}
-
-		.brand {
-			padding: 0.1rem 0 0.4rem 0.7rem;
-		}
-
-		h1 {
-			--edge: 5.5px;
-			font-size: 2.1rem;
-		}
-
-		.plane {
-			top: 0.3rem;
-			width: 1.25rem;
-		}
-
-		header :global(button) {
-			top: 0.1rem;
-			right: 0.25rem;
-		}
-
-		header p {
-			margin-top: 0.2rem;
-			font-size: 0.8rem;
-			line-height: 1.15;
-		}
-
-		.who {
-			position: relative;
-			grid-area: who;
-			height: 6.8rem;
-			gap: 0.35rem;
-		}
-
-		.stack {
-			grid-area: race;
-			align-self: center;
-		}
-
-		.go {
-			grid-area: go;
-			gap: 0.4rem;
-		}
-
-		main > .settings-button {
-			grid-area: settings;
-		}
-
-		section {
-			gap: 0.45rem;
-		}
-
-		.tracks {
-			gap: 0.45rem;
-		}
-
-		.tracks button {
-			height: 2.85rem;
-			padding: 0.2rem 0.4rem;
-			border-radius: 0.75rem;
-		}
-
-		.name {
-			--edge: 3.5px;
-			font-size: 0.86rem;
-		}
-
-		.check {
-			top: 0.15rem;
-			right: 0.15rem;
-			width: 1.1rem;
-			height: 1.1rem;
-			font-size: 0.6rem;
-		}
-
-		.steppers {
-			gap: 0.45rem;
-		}
-
-		.stepper {
-			padding: 0.15rem 0.3rem 0.35rem;
-			border-radius: 0.75rem;
-		}
-
-		.stepper label {
-			font-size: 0.74rem;
-		}
-
-		.stepper input {
-			font-size: 1rem;
-		}
-
-		.powerups {
-			height: 2.15rem;
-			font-size: 0.88rem;
-		}
-
-		.go button {
-			height: 2.5rem;
-			padding-inline: 0.2rem;
-			gap: 0.2rem;
-			font-size: 0.88rem;
-		}
-
-		.go .primary,
-		.go .friends {
-			font-size: 0.94rem;
-		}
-
-		.go .icon {
-			width: 0.92rem;
-			height: 0.92rem;
-		}
-
-		.settings-button {
-			height: 2.15rem;
-			font-size: 0.84rem;
-		}
-
-		.roster {
-			position: absolute;
-			inset: 0;
-		}
-
-		.roster li {
-			font-size: 0.8rem;
-			gap: 0.3rem;
-		}
-
-		.picking {
-			font-size: 0.85rem;
+		*,
+		*::before,
+		*::after {
+			transition: none !important;
 		}
 	}
 </style>

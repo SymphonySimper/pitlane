@@ -150,12 +150,33 @@ sides, pink and white kerbs and a white top. There is no land around it.
 - The road is an SVG of its own and is drawn once. Gold, the start line and the cars are in a second one.
 - It redraws on `app.hud.seq`, not on the time or speed: those stop when you finish, and the map must not.
 
+### Home page: the race comic
+
+The home page (`Menu.svelte`, `comicArt.ts`) is one page of a race comic drawn on a fixed 1600×900 sheet (or
+844×390 on touch), scaled to fit the window and kept inside `env(safe-area-inset-*)`.
+
+- **The live track is the big panel.** The canvas keeps the full window box and is clipped to the panel's
+  polygon; the engine renders the menu scene into that rectangle with a matching camera aspect. This is why
+  changing track, team or window size never resizes the canvas box.
+- **Every control has a fixed box.** The status box, driver fields, lobby roster, copy-link key, track buttons,
+  setup strip and action keys all sit at coordinates from `layoutFor`, with no layout shifts between states.
+- **Who, where, how, go.** Solo: driver name and liveries in the top-right panel, tracks below the splash,
+  Laps/Bots/Powerups along the bottom, and the red primary key in the yellow GO panel. Online: the room code
+  and 12-seat roster replace the driver panel, the copy-link key sits beside the code, and Start race / Leave
+  lobby replace the solo keys. Non-leaders see their setup disabled and dimmed.
+- **Clarity over captions.** The art keeps the logo, sound effects, track names and the "Pick a track" tab;
+  small decorative labels were removed so the chunky keys, gold-selected livery/track tiles and switch read as
+  the things you can press. `.btn-label`, `.state` and the status block keep fixed boxes so changing labels or
+  notices cannot move a glyph or icon.
+- **Drawing:** `comicArt.ts` draws the panels, lettering, faces, tracks and halftone patterns as one inline SVG;
+  the scenery's googly eyes look towards the selected track, and the car in the panel is in your team colour.
+
 ### Screens
 
 | Screen          | What is particular to it                                                                                     |
 | --------------- | ------------------------------------------------------------------------------------------------------------ |
-| Menu            | One card at the left, with the 3D track beside it. Two columns on touch                                      |
-| Lobby           | The same card: the driver fields become twelve seats and the ticket hangs in the plate                       |
+| Menu            | One race-comic page: live track panel, driver or lobby cast, tracks, setup strip and GO panel                |
+| Lobby           | The same page: the driver fields become twelve seats, the room code and Copy link key appear top-right       |
 | Settings        | Groups on `--paper-low`. The controls help depends on the device                                             |
 | Friends, invite | Plain dialogs                                                                                                |
 | Pause           | Has the camera and full screen, which are not on screen in a race                                            |
