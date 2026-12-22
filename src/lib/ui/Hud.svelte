@@ -42,7 +42,8 @@
 	</ol>
 
 	<div class="corner">
-		<MiniMap />
+		<!-- It draws one race's track and cars: a race again needs a new one. -->
+		{#key app.raceId}<MiniMap />{/key}
 		<div class="times outlined">
 			<span class="now"><Digits value={formatTime(hud.current)} /></span>
 			<strong>

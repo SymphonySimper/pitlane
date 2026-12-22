@@ -38,6 +38,8 @@ class App {
 	readonly canFullscreen = canFullscreen();
 	message = $state({ text: '', id: 0 });
 	hud = $state(emptyHud());
+	/** Goes up with every race. The HUD stays up from one race to the next, so key what belongs to one on it. */
+	raceId = $state(0);
 	tower = $state.raw<TowerRow[]>([]);
 	results = $state.raw<ResultRow[] | null>(null);
 
@@ -263,6 +265,7 @@ class App {
 		}
 		if (!ready) return;
 		this.loading = '';
+		this.raceId++;
 		this.hud = emptyHud();
 		this.tower = [];
 		this.towerTimer = 0;

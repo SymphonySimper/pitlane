@@ -157,6 +157,16 @@ await Promise.all([a, b, c].map(racing));
 assert.equal((await cars(c)).length, 7);
 step('rematch, with Cy on the grid');
 
+// The HUD stays up between the two races: its map must follow the new cars, not the ones from before.
+const mapDots = (p: Page) =>
+	p.locator('.map .cars > g').evaluateAll((all) => all.map((g) => g.getAttribute('transform')));
+const [dotsA, dotsB] = await Promise.all([a, b].map(mapDots));
+await a.waitForTimeout(3000);
+assert.equal(dotsA!.length, 8); // the line and seven cars
+assert.notDeepEqual(await mapDots(a), dotsA);
+assert.notDeepEqual(await mapDots(b), dotsB);
+step('the map follows the rematch');
+
 await a.context().close();
 await b.waitForFunction(() => (globalThis as any).pitlane.isLeader);
 await c.waitForTimeout(500);
